@@ -179,7 +179,7 @@ test('명령어 정의가 디스코드 제한을 지킨다', () => {
 
 // ── 가짜 상호작용으로 명령 전체 경로를 실행한다
 const calls = [];
-function fake(name, sub, opts = {}, { user = 'u1', admin = false, button } = {}) {
+function fake(name, sub, opts = {}, { user = 'u1', admin = false, button, values, fields } = {}) {
   const val = (n) => opts[n] ?? null;
   const u = { id: user, bot: false };
   const state = { deferred: false, replied: false };
@@ -187,6 +187,7 @@ function fake(name, sub, opts = {}, { user = 'u1', admin = false, button } = {})
     if (kind === 'defer') state.deferred = true; else state.replied = true;
     for (const e of payload?.embeds ?? []) e.toJSON();
     for (const c of payload?.components ?? []) c.toJSON();
+    if (kind === 'modal') payload.toJSON();
     calls.push({ kind, payload });
   };
   return {
@@ -194,7 +195,8 @@ function fake(name, sub, opts = {}, { user = 'u1', admin = false, button } = {})
     member: { displayName: user, voice: {}, roles: {} }, channel: { messages: { edit: async () => {} } },
     memberPermissions: new PermissionsBitField(admin ? PermissionsBitField.All : 0n),
     options: { getSubcommand: () => sub, getString: val, getInteger: val, getBoolean: val, getUser: val, getAttachment: val, getChannel: val },
-    inCachedGuild: () => true, isAutocomplete: () => false, isChatInputCommand: () => !button, isButton: () => !!button,
+    inCachedGuild: () => true, isAutocomplete: () => false, isChatInputCommand: () => !button, isMessageComponent: () => !!button, isModalSubmit: () => false,
+    guild: { id: 'G', ownerId: 'boss', channels: { cache: new Map() } }, values, fields: { getTextInputValue: (n) => fields[n] }, showModal: send('modal'),
     get deferred() { return state.deferred; }, get replied() { return state.replied; },
     reply: send('reply'), editReply: send('edit'), update: send('update'), followUp: send('follow'), deferReply: send('defer'),
     fetchReply: async () => ({ id: 'M' }),
@@ -236,4 +238,61 @@ test('명령 흐름: 캐릭터, 결투, 대회, 투표, 권한', async () => {
   assert.match(text(await go(null, null, {}, { button: v.replace(/0$/, 'end'), user: 'u2' })), /권한/);
   assert.match(text(await go('노래', '재생', { 검색: 'x' })), /음성 채널/);
   assert.ok(buttons.music);
+});
+
+const { CATEGORIES, ITEMS } = await import('../src/panel/schema.js');
+const { DEFAULTS, settings } = await import('../src/settings.js');
+
+test('설정: 모든 설정 키가 화면에 있고 기본값이 허용 범위 안이다', () => {
+  assert.deepEqual([...ITEMS.keys()].sort(), Object.keys(DEFAULTS).filter((k) => k !== 'locks').sort());
+  for (const x of ITEMS.values()) if (x.type === 'number') assert.ok(DEFAULTS[x.key] >= x.min && DEFAULTS[x.key] <= x.max, x.key);
+});
+
+test('설정 화면: 모든 분야와 항목이 열리고, 값이 실제 기능에 반영된다', async () => {
+  const boss = { admin: true, user: 'boss' };
+  const press = (button, extra) => go(null, null, {}, { ...boss, button, ...extra });
+  assert.match(text(await go('설정')), /권한/);
+  assert.match(text(await go(null, null, {}, { button: 'set:item', values: ['featRp'] })), /권한/);
+  assert.match(title(await go('설정', null, {}, boss)), /^설정/);
+  for (const cat of Object.keys(CATEGORIES)) assert.match(title(await press('set:cat', { values: [cat] })), /^설정/, cat);
+  for (const x of ITEMS.values()) {
+    const r = await press('set:item', { values: [x.key] });
+    if (x.type === 'number') assert.equal(r.kind, 'modal');
+    else assert.notEqual(title(r), '안내', x.key);
+    if (x.type === 'toggle') await press('set:item', { values: [x.key] });
+  }
+  assert.deepEqual(settings('G'), DEFAULTS);
+
+  assert.match(text(await press('set:num:daily', { fields: { value: '1,234' } })), /1,234/);
+  assert.equal(rp.daily('G', 'new').amount, 1234);
+  assert.match(text(await press('set:num:daily', { fields: { value: '-1' } })), /정수/);
+  assert.match(text(await press('set:num:workMin', { fields: { value: '999' } })), /최대 보상보다/);
+  assert.match(text(await press('set:item', { values: ['antiNuke'], user: 'other' })), /서버 주인만/);
+  assert.match(text(await press('set:resetok:security', { user: 'other' })), /서버 주인만/);
+
+  await press('set:item', { values: ['featRp'] });
+  assert.match(text(await go('지갑')), /꺼져/);
+  await press('set:item', { values: ['featRp'] });
+  await press('set:item', { values: ['duel'] });
+  assert.match(text(await go('결투', null, { 상대: { id: 'u2' } })), /결투를 쓸 수/);
+  await press('set:resetok:rp');
+  await press('set:resetok:economy');
+  assert.deepEqual(settings('G'), DEFAULTS);
+  assert.equal(db.prepare("SELECT json FROM settings WHERE guild = 'G'").get().json, '{}');
+});
+
+test('설정 화면: 무기 추가, 수정, 삭제', async () => {
+  const press = (button, extra) => go(null, null, {}, { admin: true, user: 'boss', button, ...extra });
+  const fields = { name: '검:개', a: '50', b: '7,000', starter: '아니오', descr: '설명' };
+  assert.equal((await press('set:add:weapon')).kind, 'modal');
+  await press('set:world:weapon:', { fields });
+  const find = () => rp.weapons('G').find((w) => w.name === '검:개');
+  assert.equal(find().price, 7000);
+  assert.match(text(await press('set:world:weapon:', { fields })), /같은 이름/);
+  assert.notEqual(title(await press('set:pick:weapon', { values: ['검:개'] })), '안내');
+  assert.equal((await press('set:edit:weapon:검:개')).kind, 'modal');
+  await press('set:world:weapon:검:개', { fields: { ...fields, a: '60' } });
+  assert.equal(find().atk, 60);
+  await press('set:del:weapon:검:개');
+  assert.equal(find(), undefined);
 });

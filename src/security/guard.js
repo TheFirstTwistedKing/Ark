@@ -3,7 +3,6 @@ import { settings } from '../settings.js';
 import { COLOR, embed, stamp } from '../lib/util.js';
 import { SPAM, Window, hasInvite } from './rules.js';
 
-const RAID_MODE_MS = 10 * 60_000;
 const joins = new Window(10_000);
 const destructive = new Window(10_000);
 const floods = new Window(SPAM.windowMs);
@@ -48,7 +47,7 @@ async function onJoin(member) {
 
   const recent = joins.add(guild.id, member);
   if (recent.length < s.raidJoins) return;
-  raids.set(guild.id, Date.now() + RAID_MODE_MS);
+  raids.set(guild.id, Date.now() + s.raidMinutes * 60_000);
   joins.clear(guild.id);
   const results = await Promise.all(recent.map((m) => (m.kickable ? m.kick('레이드 감지').then(() => true, () => false) : false)));
   await report(guild, '레이드 감지', `10초 안에 ${recent.length}명이 들어왔습니다. ${results.filter(Boolean).length}명을 추방했고, ${stamp(raids.get(guild.id))}까지 새로 들어오는 사람도 추방합니다.\n오탐이면 \`/보안 레이드해제\`를 쓰세요.`, { color: COLOR.danger, urgent: true });
@@ -103,15 +102,15 @@ async function onMessage(message) {
   const mentions = message.mentions.users.size + message.mentions.roles.size;
   const recent = floods.add(key, message);
   const same = message.content ? repeats.add(key, message).filter((m) => m.content === message.content) : [];
-  const reason = mentions >= SPAM.mentions ? '멘션 도배' : recent.length >= SPAM.messages ? '메시지 도배' : same.length >= SPAM.repeats ? '같은 말 반복' : null;
+  const reason = mentions >= s.spamMentions ? '멘션 도배' : recent.length >= s.spamMessages ? '메시지 도배' : same.length >= s.spamRepeats ? '같은 말 반복' : null;
   if (!reason) return;
   floods.clear(key);
   repeats.clear(key);
   const targets = new Set([...recent, ...same, message]);
   const timed = message.member.moderatable
-    && await message.member.timeout(10 * 60_000, reason).then(() => true, () => false);
+    && await message.member.timeout(s.spamTimeout * 60_000, reason).then(() => true, () => false);
   await Promise.all([...targets].map((m) => m.delete().catch(() => {})));
-  await report(message.guild, reason, `<@${message.author.id}> · <#${message.channelId}>\n메시지 ${targets.size}개 삭제${timed ? ', 10분 타임아웃' : ' (타임아웃 실패: 권한 확인 필요)'}`);
+  await report(message.guild, reason, `<@${message.author.id}> · <#${message.channelId}>\n메시지 ${targets.size}개 삭제${timed ? `, ${s.spamTimeout}분 타임아웃` : ' (타임아웃 실패: 권한 확인 필요)'}`);
 }
 
 async function dropInvite(message) {

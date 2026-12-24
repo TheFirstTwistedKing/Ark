@@ -1,5 +1,6 @@
 import { SlashCommandBuilder as Slash } from 'discord.js';
 import { COLOR, EPHEMERAL, PERM, UserError, duration, embed, escapeMd } from '../lib/util.js';
+import { settings } from '../settings.js';
 import { Player, panel, players } from './player.js';
 import { fromAttachment, lookup } from './source.js';
 
@@ -8,6 +9,8 @@ function control(i) {
   const player = players.get(i.guildId);
   if (!player) throw new UserError('재생 중인 노래가 없습니다.');
   if (i.member.voice.channelId !== player.channelId) throw new UserError(`<#${player.channelId}>에 들어와야 조작할 수 있습니다.`);
+  const { djRole } = settings(i.guildId);
+  if (djRole && !i.member.roles.cache.has(djRole) && !i.memberPermissions.has(PERM.ManageGuild)) throw new UserError(`<@&${djRole}> 역할이 있어야 조작할 수 있습니다.`);
   return player;
 }
 
@@ -46,6 +49,7 @@ const 노래 = {
   async execute(i) {
     const sub = i.options.getSubcommand();
     if (sub === '재생' || sub === '파일') {
+      if (sub === '재생' && !settings(i.guildId).musicWeb) throw new UserError('이 서버에서는 `/노래 파일`만 쓸 수 있습니다.');
       voiceChannel(i);
       await i.deferReply();
       const track = sub === '재생' ? await lookup(i.options.getString('검색')) : fromAttachment(i.options.getAttachment('음원'));

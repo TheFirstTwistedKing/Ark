@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { get, run } from './db.js';
 
 export const DEFAULTS = {
@@ -13,6 +14,44 @@ export const DEFAULTS = {
   warnTimeout: 3,
   warnKick: 5,
   warnBan: 7,
+  raidMinutes: 10,
+  spamMessages: 7, // 5초 안에
+  spamMentions: 6, // 메시지 하나에
+  spamRepeats: 4, // 30초 안에
+  spamTimeout: 10, // 분
+  warnTimeoutMinutes: 60,
+
+  featRp: true,
+  featMusic: true,
+  featContest: true,
+
+  startBalance: 1000,
+  daily: 500,
+  streakBonus: 50,
+  streakCap: 10,
+  workMin: 120,
+  workMax: 320,
+  workCooldown: 60, // 분
+  transfer: true,
+
+  huntCooldown: 10, // 분
+  huntReward: 100, // %
+  huntXp: 100, // %
+  duel: true,
+  maxBet: 1_000_000_000,
+  rpChannel: null,
+
+  volume: 50,
+  maxQueue: 100,
+  idleMinutes: 3,
+  aloneMinutes: 1,
+  musicWeb: true,
+  djRole: null,
+
+  cupMax: 16,
+  pollMinutes: 60,
+  contestRole: null,
+
   locks: {}, // 잠근 채널: { 채널ID: 잠그기 전 SendMessages 값 }
 };
 
@@ -28,7 +67,9 @@ export function settings(guild) {
 
 export function saveSettings(guild, patch) {
   const next = { ...settings(guild), ...patch };
-  run('INSERT INTO settings VALUES (?, ?) ON CONFLICT (guild) DO UPDATE SET json = excluded.json', guild, JSON.stringify(next));
+  // 기본값과 다른 것만 저장해, 나중에 기본값을 바꾸면 손대지 않은 서버에도 반영되게 한다
+  const changed = Object.fromEntries(Object.entries(next).filter(([k, v]) => !isDeepStrictEqual(v, DEFAULTS[k])));
+  run('INSERT INTO settings VALUES (?, ?) ON CONFLICT (guild) DO UPDATE SET json = excluded.json', guild, JSON.stringify(changed));
   cache.set(guild, next);
   return next;
 }

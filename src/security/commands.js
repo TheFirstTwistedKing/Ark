@@ -62,11 +62,11 @@ const 경고 = {
     if (action) {
       const run = {
         // 추방·차단 권한이 없는 담당자의 경고가 추방·차단으로 번지지 않게 한다
-        timeout: () => member.moderatable && member.timeout(3600_000, `경고 ${count}회`),
+        timeout: () => member.moderatable && member.timeout(settings(i.guildId).warnTimeoutMinutes * 60_000, `경고 ${count}회`),
         kick: () => i.memberPermissions.has(PERM.KickMembers) && member.kickable && member.kick(`경고 ${count}회`),
         ban: () => i.memberPermissions.has(PERM.BanMembers) && member.bannable && member.ban({ reason: `경고 ${count}회` }),
       }[action];
-      const label = { timeout: '1시간 타임아웃', kick: '추방', ban: '차단' }[action];
+      const label = { timeout: `${settings(i.guildId).warnTimeoutMinutes}분 타임아웃`, kick: '추방', ban: '차단' }[action];
       const ok = await Promise.resolve(run()).catch(() => false);
       result = ok ? `\n누적 처벌: **${label}**` : `\n누적 처벌(${label})은 권한이 부족해 적용하지 못했습니다.`;
     }
@@ -177,7 +177,7 @@ const NUMBERS = {
   레이드인원: ['raidJoins', '10초 안에 몇 명이 들어오면 레이드인가', 3, 100],
   테러횟수: ['nukeActions', '10초 안에 파괴 행위 몇 번이면 차단하는가', 2, 20],
   최소계정일수: ['minAccountDays', '생성된 지 며칠 안 된 계정 추방 (0이면 끔)', 0, 365],
-  경고타임아웃: ['warnTimeout', '경고 몇 회에 1시간 타임아웃 (0이면 끔)', 0, 50],
+  경고타임아웃: ['warnTimeout', '경고 몇 회에 타임아웃 (0이면 끔)', 0, 50],
   경고추방: ['warnKick', '경고 몇 회에 추방 (0이면 끔)', 0, 50],
   경고차단: ['warnBan', '경고 몇 회에 차단 (0이면 끔)', 0, 50],
 };
