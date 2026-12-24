@@ -1,0 +1,42 @@
+import * as rp from './rp/commands.js';
+import * as security from './security/commands.js';
+import * as music from './music/commands.js';
+import * as contest from './contest/commands.js';
+import * as help from './help.js';
+import { InteractionContextType } from 'discord.js';
+import { COLOR, EPHEMERAL, UserError, embed, need } from './lib/util.js';
+
+const modules = [rp, security, music, contest, help];
+export const commands = new Map(modules.flatMap((m) => m.commands).map((c) => [c.data.name, c]));
+export const buttons = Object.assign({}, ...modules.map((m) => m.buttons ?? {}));
+export const commandJson = () => [...commands.values()].map((c) => c.data.setContexts(InteractionContextType.Guild).toJSON());
+
+export async function dispatch(i) {
+  try {
+    if (!i.inCachedGuild()) return;
+    if (i.isAutocomplete()) return await commands.get(i.commandName)?.autocomplete?.(i);
+    if (i.isChatInputCommand()) {
+      const command = commands.get(i.commandName);
+      if (command?.permission) need(i, ...command.permission);
+      await command?.execute(i);
+    } else if (i.isButton()) {
+      const [name, ...args] = i.customId.split(':');
+      if (Object.hasOwn(buttons, name)) await buttons[name](i, ...args);
+    }
+  } catch (error) {
+    await fail(i, error);
+  }
+}
+
+async function fail(i, error) {
+  const known = error instanceof UserError;
+  if (i.isAutocomplete()) {
+    if (!known) console.error('[자동완성]', error);
+    if (!i.responded) await i.respond([]).catch(() => {});
+    return;
+  }
+  if (!known) console.error(`[명령] ${i.commandName ?? i.customId}`, error);
+  const payload = { embeds: [embed('안내', known ? error.message : '처리하지 못했습니다. 잠시 후 다시 시도해 주세요.', COLOR.danger)] };
+  const send = i.deferred && !i.replied ? i.editReply(payload) : i.replied ? i.followUp({ ...payload, flags: EPHEMERAL }) : i.reply({ ...payload, flags: EPHEMERAL });
+  await send.catch((e) => console.error('[명령] 오류 안내 실패', e.message));
+}

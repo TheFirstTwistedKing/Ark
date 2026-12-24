@@ -1,0 +1,17 @@
+{
+  "weapons": [
+    { "name": "녹슨 검", "atk": 8, "price": 0, "starter": true, "descr": "선내에서 가장 흔한 무기" },
+    { "name": "사냥용 활", "atk": 8, "price": 0, "starter": true, "descr": "조용하고 가볍다" },
+    { "name": "정비 해머", "atk": 8, "price": 0, "starter": true, "descr": "수리도 하고 부수기도 한다" },
+    { "name": "강화 석궁", "atk": 16, "price": 3000, "starter": false, "descr": "장갑을 뚫는 화살을 쏜다" },
+    { "name": "용접 창", "atk": 26, "price": 9000, "starter": false, "descr": "창끝이 2천 도로 달아오른다" },
+    { "name": "심해 작살포", "atk": 40, "price": 25000, "starter": false, "descr": "거대한 것을 잡기 위해 만들었다" }
+  ],
+  "locations": [
+    { "name": "상층 갑판", "danger": 6, "reward": 80, "starter": true, "descr": "바람이 거센 방주의 꼭대기" },
+    { "name": "기관실", "danger": 10, "reward": 120, "starter": true, "descr": "열기와 소음이 멈추지 않는다" },
+    { "name": "화물 구역", "danger": 14, "reward": 170, "starter": true, "descr": "아무도 목록을 모르는 창고" },
+    { "name": "수몰 구역", "danger": 28, "reward": 380, "starter": false, "descr": "물이 차오른 하층 선실" },
+    { "name": "심연 격벽", "danger": 48, "reward": 850, "starter": false, "descr": "격벽 너머에서 무언가 두드린다" }
+  ]
+}

@@ -1,0 +1,202 @@
+import { readFileSync } from 'node:fs';
+import { ECONOMY } from '../config.js';
+import { all, get, run, tx } from '../db.js';
+import { UserError, clamp, dayKey, money, randInt, stamp } from '../lib/util.js';
+
+const WORLD = JSON.parse(readFileSync(new URL('./world.json', import.meta.url), 'utf8'));
+
+// ── 세계관: 서버마다 처음 쓸 때 world.json을 복사하고, 이후엔 서버별로 수정한다
+function seed(guild) {
+  tx(() => {
+    if (!get('SELECT 1 x FROM weapons WHERE guild = ?', guild)) for (const w of WORLD.weapons) saveWeapon(guild, w);
+    if (!get('SELECT 1 x FROM locations WHERE guild = ?', guild)) for (const l of WORLD.locations) saveLocation(guild, l);
+  });
+}
+export const saveWeapon = (g, w) => run('INSERT OR REPLACE INTO weapons VALUES (?,?,?,?,?,?)', g, w.name, w.atk, w.price, Number(w.starter), w.descr);
+export const saveLocation = (g, l) => run('INSERT OR REPLACE INTO locations VALUES (?,?,?,?,?,?)', g, l.name, l.danger, l.reward, Number(l.starter), l.descr);
+export const weapons = (g) => (seed(g), all('SELECT * FROM weapons WHERE guild = ? ORDER BY price, name', g));
+export const locations = (g) => (seed(g), all('SELECT * FROM locations WHERE guild = ? ORDER BY danger, name', g));
+
+export function removeWorldItem(guild, kind, name) {
+  const [table, column, label] = kind === 'weapon' ? ['weapons', 'weapon', '무기'] : ['locations', 'location', '지역'];
+  const row = get(`SELECT * FROM ${table} WHERE guild = ? AND name = ?`, guild, name);
+  if (!row) throw new UserError(`그런 ${label}이(가) 없습니다.`);
+  if (row.starter && get(`SELECT COUNT(*) n FROM ${table} WHERE guild = ? AND starter = 1`, guild).n <= 1) {
+    throw new UserError(`시작 ${label}은(는) 최소 한 개 남아 있어야 합니다.`);
+  }
+  if (get(`SELECT 1 x FROM characters WHERE guild = ? AND ${column} = ?`, guild, name)) {
+    throw new UserError(`이 ${label}을(를) 쓰는 캐릭터가 있어 삭제할 수 없습니다.`);
+  }
+  tx(() => {
+    run(`DELETE FROM ${table} WHERE guild = ? AND name = ?`, guild, name);
+    if (kind === 'weapon') run('DELETE FROM inventory WHERE guild = ? AND item = ?', guild, name);
+  });
+}
+
+// ── 경제
+export function wallet(guild, user) {
+  const created = run('INSERT OR IGNORE INTO wallets (guild, user, balance) VALUES (?,?,?)', guild, user, ECONOMY.startBalance);
+  if (created.changes) log(guild, user, ECONOMY.startBalance, '정착 지원금');
+  return get('SELECT * FROM wallets WHERE guild = ? AND user = ?', guild, user);
+}
+const log = (g, u, delta, reason) => run('INSERT INTO ledger (guild, user, delta, reason, at) VALUES (?,?,?,?,?)', g, u, delta, reason, Date.now());
+
+/** 잔액 변경은 전부 여기로 지나간다. 잔액이 모자라면 아무것도 바꾸지 않고 던진다. */
+export function changeBalance(guild, user, delta, reason) {
+  if (!Number.isSafeInteger(delta)) throw new UserError('금액이 올바르지 않습니다.');
+  return tx(() => {
+    wallet(guild, user);
+    const res = run('UPDATE wallets SET balance = balance + ? WHERE guild = ? AND user = ? AND balance + ? >= 0', delta, guild, user, delta);
+    if (!res.changes) throw new UserError('잔액이 부족합니다.');
+    log(guild, user, delta, reason);
+    return wallet(guild, user).balance;
+  });
+}
+
+export function transfer(guild, from, to, amount, reason = '송금') {
+  if (from === to) throw new UserError('자기 자신에게는 보낼 수 없습니다.');
+  if (!Number.isSafeInteger(amount) || amount <= 0) throw new UserError('금액은 1 이상이어야 합니다.');
+  return tx(() => {
+    const left = changeBalance(guild, from, -amount, reason);
+    changeBalance(guild, to, amount, reason);
+    return left;
+  });
+}
+
+export function daily(guild, user, now = Date.now()) {
+  return tx(() => {
+    const w = wallet(guild, user);
+    const today = dayKey(now);
+    if (w.daily_day === today) throw new UserError('오늘은 이미 출석했습니다. 자정(한국 시간)에 초기화됩니다.');
+    const streak = w.daily_day === dayKey(now - 86_400_000) ? w.streak + 1 : 1;
+    const amount = ECONOMY.daily + ECONOMY.streakBonus * Math.min(streak - 1, ECONOMY.streakCap);
+    run('UPDATE wallets SET daily_day = ?, streak = ? WHERE guild = ? AND user = ?', today, streak, guild, user);
+    return { amount, streak, balance: changeBalance(guild, user, amount, '출석') };
+  });
+}
+
+function cooldown(guild, user, column, wait, now) {
+  const ready = wallet(guild, user)[column] + wait;
+  if (ready > now) throw new UserError(`아직 준비되지 않았습니다. ${stamp(ready)} 다시 시도하세요.`);
+  run(`UPDATE wallets SET ${column} = ? WHERE guild = ? AND user = ?`, now, guild, user);
+}
+
+export function work(guild, user, now = Date.now(), rng = Math.random) {
+  return tx(() => {
+    cooldown(guild, user, 'work_at', ECONOMY.workCooldown, now);
+    const amount = randInt(...ECONOMY.work, rng);
+    return { amount, balance: changeBalance(guild, user, amount, '일') };
+  });
+}
+
+export const richest = (g) => all('SELECT user, balance FROM wallets WHERE guild = ? ORDER BY balance DESC, user LIMIT 10', g);
+export const history = (g, u) => all('SELECT * FROM ledger WHERE guild = ? AND user = ? ORDER BY id DESC LIMIT 10', g, u);
+
+// ── 캐릭터
+export const levelOf = (xp) => Math.floor(Math.sqrt(xp / 50)) + 1;
+export const xpFor = (level) => 50 * (level - 1) ** 2;
+
+export function character(guild, user, other = false) {
+  const c = get('SELECT * FROM characters WHERE guild = ? AND user = ?', guild, user);
+  if (!c) throw new UserError(other ? '상대에게 캐릭터가 없습니다.' : '캐릭터가 없습니다. `/캐릭터 생성`으로 먼저 만들어 주세요.');
+  c.atk = get('SELECT atk FROM weapons WHERE guild = ? AND name = ?', guild, c.weapon)?.atk ?? 1;
+  c.level = levelOf(c.xp);
+  c.power = c.atk + c.level * 2;
+  c.nextXp = xpFor(c.level + 1);
+  c.progress = (c.xp - xpFor(c.level)) / (c.nextXp - xpFor(c.level));
+  return c;
+}
+
+export function createCharacter(guild, user, { name, weapon, location, age = null, bio = null, photo = null }) {
+  return tx(() => {
+    if (get('SELECT 1 x FROM characters WHERE guild = ? AND user = ?', guild, user)) throw new UserError('이미 캐릭터가 있습니다.');
+    if (!weapons(guild).some((w) => w.name === weapon && w.starter)) throw new UserError('시작 무기는 목록에서 골라 주세요.');
+    if (!locations(guild).some((l) => l.name === location && l.starter)) throw new UserError('시작 지점은 목록에서 골라 주세요.');
+    run('INSERT INTO characters (guild, user, name, age, bio, weapon, location, photo, created) VALUES (?,?,?,?,?,?,?,?,?)',
+      guild, user, name, age, bio, weapon, location, photo, Date.now());
+    run('INSERT OR IGNORE INTO inventory VALUES (?,?,?)', guild, user, weapon);
+    wallet(guild, user);
+    return character(guild, user);
+  });
+}
+
+export function editCharacter(guild, user, patch) {
+  character(guild, user);
+  for (const key of ['name', 'age', 'bio', 'photo']) {
+    if (patch[key] != null) run(`UPDATE characters SET ${key} = ? WHERE guild = ? AND user = ?`, patch[key], guild, user);
+  }
+  return character(guild, user);
+}
+
+export function deleteCharacter(guild, user) {
+  const c = character(guild, user);
+  tx(() => {
+    run('DELETE FROM characters WHERE guild = ? AND user = ?', guild, user);
+    run('DELETE FROM inventory WHERE guild = ? AND user = ?', guild, user);
+  });
+  return c;
+}
+
+export const inventory = (g, u) => all(
+  'SELECT w.* FROM inventory i JOIN weapons w ON w.guild = i.guild AND w.name = i.item WHERE i.guild = ? AND i.user = ? ORDER BY w.atk DESC', g, u);
+
+export function buy(guild, user, name) {
+  return tx(() => {
+    character(guild, user);
+    const w = weapons(guild).find((x) => x.name === name);
+    if (!w) throw new UserError('상점에 없는 무기입니다.');
+    if (inventory(guild, user).some((x) => x.name === name)) throw new UserError('이미 가지고 있는 무기입니다.');
+    const balance = changeBalance(guild, user, -w.price, `구매: ${name}`);
+    run('INSERT INTO inventory VALUES (?,?,?)', guild, user, name);
+    return { weapon: w, balance };
+  });
+}
+
+export function equip(guild, user, name) {
+  character(guild, user);
+  if (!inventory(guild, user).some((x) => x.name === name)) throw new UserError('가지고 있지 않은 무기입니다.');
+  run('UPDATE characters SET weapon = ? WHERE guild = ? AND user = ?', name, guild, user);
+  return character(guild, user);
+}
+
+export function travel(guild, user, name) {
+  const c = character(guild, user);
+  const place = locations(guild).find((l) => l.name === name);
+  if (!place) throw new UserError('그런 지역이 없습니다.');
+  if (c.location === name) throw new UserError('이미 그곳에 있습니다.');
+  run('UPDATE characters SET location = ? WHERE guild = ? AND user = ?', name, guild, user);
+  return { character: c, place };
+}
+
+export const huntChance = (power, danger) => clamp(0.6 + (power - danger) * 0.03, 0.1, 0.95);
+
+export function hunt(guild, user, now = Date.now(), rng = Math.random) {
+  return tx(() => {
+    const c = character(guild, user);
+    const place = locations(guild).find((l) => l.name === c.location);
+    if (!place) throw new UserError('현재 지역이 사라졌습니다. `/이동`으로 옮겨 주세요.');
+    cooldown(guild, user, 'hunt_at', ECONOMY.huntCooldown, now);
+    const chance = huntChance(c.power, place.danger);
+    const win = rng() < chance;
+    const reward = win ? Math.round(place.reward * (0.7 + rng() * 0.6)) : 0;
+    const xp = win ? 10 + place.danger : 4;
+    if (reward) changeBalance(guild, user, reward, `사냥: ${place.name}`);
+    run('UPDATE characters SET xp = xp + ? WHERE guild = ? AND user = ?', xp, guild, user);
+    return { win, reward, xp, chance, place, levelUp: levelOf(c.xp + xp) > c.level ? levelOf(c.xp + xp) : 0, character: c };
+  });
+}
+
+/** 전투력 차이가 승률에 반영되되, 약자에게도 최소 10%는 남긴다. */
+export function duel(guild, a, b, bet, rng = Math.random) {
+  return tx(() => {
+    const [ca, cb] = [character(guild, a), character(guild, b, true)];
+    if (bet && (wallet(guild, a).balance < bet || wallet(guild, b).balance < bet)) {
+      throw new UserError(`두 사람 모두 ${money(bet)} 이상 가지고 있어야 합니다.`);
+    }
+    const chance = clamp(0.5 + (ca.power - cb.power) * 0.02, 0.1, 0.9);
+    const aWins = rng() < chance;
+    const [winner, loser] = aWins ? [ca, cb] : [cb, ca];
+    if (bet) transfer(guild, loser.user, winner.user, bet, '결투');
+    return { winner, loser, chance: aWins ? chance : 1 - chance };
+  });
+}
