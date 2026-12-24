@@ -96,13 +96,13 @@ export async function characterCard(c) {
 
   ctx.font = `26px ${TEXT}`;
   ctx.fillStyle = MUTED;
-  ctx.fillText(fit(ctx, [c.age, c.location].filter(Boolean).join(', '), width), x, 220);
+  ctx.fillText(fit(ctx, [c.race, c.age, c.location].filter(Boolean).join(', '), width), x, 220);
 
   const lines = c.bio ? wrap(ctx, c.bio, width, 3) : [];
   ctx.fillStyle = INK;
   lines.forEach((line, i) => ctx.fillText(line, x, 288 + i * 40));
 
-  const rows = [['무기', c.weapon, `공격 ${c.atk}`], ['보유', c.balance.toLocaleString('ko-KR'), CURRENCY], ['레벨', String(c.level), `${c.xp} / ${c.nextXp} XP`]];
+  const rows = [['무기', c.weapon, `공격 ${c.atk}`], ['보유', c.balance.toLocaleString('ko-KR'), CURRENCY], ['레벨', `${c.level} (${c.rank})`, `${c.xp} / ${c.nextXp} XP`]];
   rows.forEach(([label, value, note], i) => {
     const y = 432 + i * 80;
     ctx.fillStyle = RULE;
