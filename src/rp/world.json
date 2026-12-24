@@ -1,17 +1,41 @@
 {
   "weapons": [
-    { "name": "녹슨 검", "atk": 8, "price": 0, "starter": true, "descr": "선내에서 가장 흔한 무기" },
-    { "name": "사냥용 활", "atk": 8, "price": 0, "starter": true, "descr": "조용하고 가볍다" },
-    { "name": "정비 해머", "atk": 8, "price": 0, "starter": true, "descr": "수리도 하고 부수기도 한다" },
-    { "name": "강화 석궁", "atk": 16, "price": 3000, "starter": false, "descr": "장갑을 뚫는 화살을 쏜다" },
-    { "name": "용접 창", "atk": 26, "price": 9000, "starter": false, "descr": "창끝이 2천 도로 달아오른다" },
-    { "name": "심해 작살포", "atk": 40, "price": 25000, "starter": false, "descr": "거대한 것을 잡기 위해 만들었다" }
+    {"name": "흑철 단검", "atk": 10, "price": 0, "starter": true, "descr": "철보다 어둡고 전투에 알맞은 흑철로 만든 기본 무기"},
+    {"name": "흑철 장검", "atk": 10, "price": 0, "starter": true, "descr": "이아키 성체 근접 무기의 시초인 흑철을 길게 벼렸다"},
+    {"name": "흑철 창", "atk": 10, "price": 0, "starter": true, "descr": "거리를 두고 싸우는 이를 위한 흑철 창"},
+    {"name": "아케디아 권총", "atk": 10, "price": 0, "starter": true, "descr": "화약 대신 압축한 아케디아를 터뜨려 쏜다"},
+    {"name": "초성석 세검", "atk": 13, "price": 1200, "starter": false, "descr": "별처럼 속이 빛난다. 특별한 능력은 없다"},
+    {"name": "흑철 대검", "atk": 18, "price": 2500, "starter": false, "descr": "기어가 달리지 않은 묵직한 흑철 검"},
+    {"name": "아케디아 소총", "atk": 24, "price": 5000, "starter": false, "descr": "계속 쏘면 과열되어 안전장치가 걸린다"},
+    {"name": "아치아이언 도끼", "atk": 32, "price": 9500, "starter": false, "descr": "흑철보다 단단하지만 더 잘 깨진다"},
+    {"name": "흡수석 건틀렛", "atk": 40, "price": 16000, "starter": false, "descr": "충격을 흡수하는 광석을 덧댄 건틀렛"},
+    {"name": "예열석 망치", "atk": 50, "price": 27000, "starter": false, "descr": "때릴수록 열이 오르는 주홍빛 광석 망치"},
+    {"name": "아케디아 저격총", "atk": 60, "price": 42000, "starter": false, "descr": "압축한 아케디아를 한 발에 모두 터뜨린다"},
+    {"name": "핵 기어 대태도", "atk": 72, "price": 65000, "starter": false, "descr": "암형체의 핵을 넣는 기어가 달린 공방 무기"},
+    {"name": "넥서스 장검", "atk": 86, "price": 100000, "starter": false, "descr": "가장 단단하면서도 가벼운 광석, 넥서스로 만든 검"},
+    {"name": "넥서스 핵 기어 대검", "atk": 100, "price": 150000, "starter": false, "descr": "넥서스 날에 암형체의 핵을 물린 대검"}
   ],
   "locations": [
-    { "name": "상층 갑판", "danger": 6, "reward": 80, "starter": true, "descr": "바람이 거센 방주의 꼭대기" },
-    { "name": "기관실", "danger": 10, "reward": 120, "starter": true, "descr": "열기와 소음이 멈추지 않는다" },
-    { "name": "화물 구역", "danger": 14, "reward": 170, "starter": true, "descr": "아무도 목록을 모르는 창고" },
-    { "name": "수몰 구역", "danger": 28, "reward": 380, "starter": false, "descr": "물이 차오른 하층 선실" },
-    { "name": "심연 격벽", "danger": 48, "reward": 850, "starter": false, "descr": "격벽 너머에서 무언가 두드린다" }
+    {"name": "카엘리스칼레프", "danger": 8, "reward": 90, "starter": true, "descr": "버믹쿠루시아 제12구, 수도. 신체 강화 샘플을 시민에게 한 번 무료로 준다"},
+    {"name": "레스렉시온", "danger": 8, "reward": 90, "starter": true, "descr": "죽은 시민이 분신으로 다시 일어나는 나라. 대가는 기억의 50분의 1이다"},
+    {"name": "아스트랄리스", "danger": 10, "reward": 110, "starter": true, "descr": "총탄을 막는 자기장 방어막의 나라. 전용 화폐 스타 코인을 쓴다"},
+    {"name": "스텔마레", "danger": 10, "reward": 110, "starter": true, "descr": "바다가 붉게 물드는 혈해를 억제하는 여왕의 나라"},
+    {"name": "인페르누스 공화국", "danger": 12, "reward": 130, "starter": true, "descr": "친위대에서 고른 용병을 다른 나라로 보내는 공화국"},
+    {"name": "천공월아 I 지대", "danger": 14, "reward": 150, "starter": true, "descr": "버믹쿠루시아 제1구. 눈보라 치는 평야에 본부와 공방, 열 발전소가 모여 있다"},
+    {"name": "푸른 계곡의 평원", "danger": 18, "reward": 200, "starter": false, "descr": "버믹쿠루시아 남부 제9구"},
+    {"name": "굴절된 숲", "danger": 23, "reward": 260, "starter": false, "descr": "버믹쿠루시아 남부 제10구"},
+    {"name": "프로즌 포레스트", "danger": 28, "reward": 330, "starter": false, "descr": "버믹쿠루시아 북부 제2구"},
+    {"name": "백무 안개 지대", "danger": 34, "reward": 410, "starter": false, "descr": "버믹쿠루시아 북부 제7구"},
+    {"name": "크리스탈 동굴의 숲", "danger": 39, "reward": 490, "starter": false, "descr": "버믹쿠루시아 북부 제8구"},
+    {"name": "더스트 데저트", "danger": 45, "reward": 600, "starter": false, "descr": "버믹쿠루시아 서부 제19구"},
+    {"name": "폭풍의 광야", "danger": 51, "reward": 720, "starter": false, "descr": "버믹쿠루시아 남부 제14구"},
+    {"name": "끝없는 협곡", "danger": 57, "reward": 850, "starter": false, "descr": "버믹쿠루시아 서부 제18구"},
+    {"name": "무덤지대", "danger": 65, "reward": 1050, "starter": false, "descr": "버믹쿠루시아 동부 제24구"},
+    {"name": "오염지대", "danger": 73, "reward": 1300, "starter": false, "descr": "버믹쿠루시아 동부 제25구"},
+    {"name": "블레 케노 위성체", "danger": 82, "reward": 1600, "starter": false, "descr": "생명 측정 등급 III. 달만 한 크기에 산소가 없다"},
+    {"name": "차원 협곡", "danger": 92, "reward": 1950, "starter": false, "descr": "관문 복도에서 떨어지면 닿는 곳. 모든 것이 노이즈로 이루어져 있다", "foe": "에코"},
+    {"name": "코키노스 리오스 성체", "danger": 102, "reward": 2350, "starter": false, "descr": "생명 측정 등급 X. 웬만한 생물은 살 수 없다"},
+    {"name": "버려진 차원의 틈", "danger": 114, "reward": 2850, "starter": false, "descr": "신이 죽고 남은 무법지대. 사람들의 인간성이 무너졌다", "foe": "악몽 유기체"},
+    {"name": "사건의 지평선", "danger": 127, "reward": 3500, "starter": false, "descr": "왜곡된 관문 너머. 깊이 들어갈수록 현기증이 심해진다", "foe": "잔상"}
   ]
 }

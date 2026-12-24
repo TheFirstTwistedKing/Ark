@@ -16,7 +16,7 @@ const { db } = await import('../src/db.js');
 const { PermissionsBitField } = await import('discord.js');
 after(() => db.close());
 
-const make = (g, u, name = u) => rp.createCharacter(g, u, { name, weapon: '녹슨 검', location: '기관실' });
+const make = (g, u, name = u) => rp.createCharacter(g, u, { name, weapon: '흑철 장검', location: '카엘리스칼레프' });
 const sum = (g) => rp.richest(g).reduce((n, r) => n + r.balance, 0);
 
 test('송금은 총액을 보존하고 잔액 부족이면 되돌린다', () => {
@@ -51,16 +51,16 @@ test('일하기와 사냥은 쿨다운을 지킨다', () => {
 });
 
 test('캐릭터: 시작 무기 제한, 구매, 장착', () => {
-  assert.throws(() => rp.createCharacter('c', 'a', { name: 'x', weapon: '용접 창', location: '기관실' }), /시작 무기/);
-  assert.throws(() => rp.createCharacter('c', 'a', { name: 'x', weapon: '녹슨 검', location: '심연 격벽' }), /시작 지점/);
+  assert.throws(() => rp.createCharacter('c', 'a', { name: 'x', weapon: '넥서스 장검', location: '카엘리스칼레프' }), /시작 무기/);
+  assert.throws(() => rp.createCharacter('c', 'a', { name: 'x', weapon: '흑철 장검', location: '차원 협곡' }), /시작 지점/);
   make('c', 'a');
   assert.throws(() => make('c', 'a'), /이미/);
-  assert.throws(() => rp.buy('c', 'a', '강화 석궁'), /잔액/);
+  assert.throws(() => rp.buy('c', 'a', '흑철 대검'), /잔액/);
   rp.changeBalance('c', 'a', 5000, 't');
-  assert.equal(rp.buy('c', 'a', '강화 석궁').balance, 3000);
-  assert.throws(() => rp.buy('c', 'a', '강화 석궁'), /이미/);
-  assert.equal(rp.equip('c', 'a', '강화 석궁').atk, 16);
-  assert.throws(() => rp.removeWorldItem('c', 'weapon', '강화 석궁'), /쓰는 캐릭터/);
+  assert.equal(rp.buy('c', 'a', '흑철 대검').balance, 3500);
+  assert.throws(() => rp.buy('c', 'a', '흑철 대검'), /이미/);
+  assert.equal(rp.equip('c', 'a', '흑철 대검').atk, 18);
+  assert.throws(() => rp.removeWorldItem('c', 'weapon', '흑철 대검'), /쓰는 캐릭터/);
 });
 
 test('결투 판돈은 진 쪽에서 이긴 쪽으로만 간다', () => {
@@ -209,10 +209,10 @@ const text = (c) => c.payload.embeds?.[0].data.description ?? '';
 test('명령 흐름: 캐릭터, 결투, 대회, 투표, 권한', async () => {
   const PNG = '89504e47';
   const isPng = (c) => c.payload.files[0].attachment.subarray(0, 4).toString('hex') === PNG;
-  assert.ok(isPng(await go('캐릭터', '생성', { 이름: '레비', 무기: '녹슨 검', 시작지점: '기관실' })));
-  await go('캐릭터', '생성', { 이름: '노아', 무기: '사냥용 활', 시작지점: '기관실' }, { user: 'u2' });
+  assert.ok(isPng(await go('캐릭터', '생성', { 이름: '레비', 무기: '흑철 장검', 시작지점: '카엘리스칼레프' })));
+  await go('캐릭터', '생성', { 이름: '노아', 무기: '아케디아 권총', 시작지점: '카엘리스칼레프' }, { user: 'u2' });
   assert.ok(isPng(await go('캐릭터', '보기')));
-  for (const n of ['사냥', '출석', '일하기', '지갑', '부자순위', '도움말']) assert.notEqual(title(await go(n)), '안내', n);
+  for (const n of ['사냥', '출석', '일하기', '지갑', '부자순위', '백과', '도움말']) assert.notEqual(title(await go(n)), '안내', n);
   assert.notEqual(title(await go('상점', '목록')), '안내');
   assert.notEqual(title(await go('연기', null, { 대사: '안녕', 행동: '손을 흔든다' })), '안내');
 
@@ -295,4 +295,57 @@ test('설정 화면: 무기 추가, 수정, 삭제', async () => {
   assert.equal(find().atk, 60);
   await press('set:del:weapon:검:개');
   assert.equal(find(), undefined);
+});
+
+test('세계관 자료가 디스코드와 편집 화면의 한도를 지킨다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const load = (f) => JSON.parse(readFileSync(new URL(`../src/rp/${f}.json`, import.meta.url), 'utf8'));
+  const { weapons, locations } = load('world');
+  for (const rows of [weapons, locations]) {
+    assert.ok(rows.length <= 25 && rows.some((r) => r.starter));
+    assert.equal(new Set(rows.map((r) => r.name)).size, rows.length);
+    for (const r of rows) assert.ok(r.name.length <= 24 && r.descr.length <= 150, r.name);
+  }
+  const lore = load('lore');
+  assert.equal(new Set(lore.map((x) => x.name)).size, lore.length);
+  for (const x of lore) {
+    const r = await go('백과', null, { 항목: x.name });
+    assert.equal(title(r), x.name);
+    assert.equal(text(r), x.text);
+  }
+  const index = (await go('백과')).payload.embeds[0].data.fields;
+  assert.equal(index.flatMap((f) => f.value.split(', ')).length, lore.length);
+  assert.match(text(await go('백과', null, { 항목: '없는것' })), /없는 항목/);
+});
+
+test('장 등급과 암형체 등급은 양 끝을 벗어나지 않는다', () => {
+  assert.deepEqual([1, 2, 3, 27, 999].map(rp.rankOf), ['10장', '10장', '9장', '신장', '신장']);
+  const foe = (danger) => rp.foeOf({ name: 'x', danger });
+  assert.deepEqual([0, 11, 99, 1000].map(foe), ['암형체 Talc', '암형체 Gypsum', '암형체 Nexus', '암형체 Nexus']);
+  assert.equal(rp.foeOf({ name: '차원 협곡', danger: 1 }), '에코');
+});
+
+test('종족: 비우면 인간이고 수정할 수 있다', () => {
+  assert.equal(make('race', 'a').race, '인간');
+  assert.equal(rp.editCharacter('race', 'a', { race: '반암형인' }).race, '반암형인');
+});
+
+test('라시안컷 불러오기: 쓰는 항목과 직접 만든 항목은 남기고 나머지 임시 항목만 지운다', async () => {
+  const g = 'G2';
+  const old = (name, starter) => rp.saveWeapon(g, { name, atk: 8, price: 0, starter, descr: '' });
+  old('녹슨 검', true); old('사냥용 활', true); old('강화 석궁', false); old('우리 서버 검', false);
+  rp.saveLocation(g, { name: '기관실', danger: 10, reward: 1, starter: true, descr: '' });
+  rp.saveLocation(g, { name: '심연 격벽', danger: 48, reward: 1, starter: false, descr: '' });
+  rp.createCharacter(g, 'a', { name: 'a', weapon: '녹슨 검', location: '기관실' });
+  db.prepare('INSERT INTO inventory VALUES (?,?,?)').run(g, 'a', '강화 석궁');
+  const r = rp.importWorld(g);
+  assert.deepEqual([r.removed, r.kept], [2, ['녹슨 검', '강화 석궁', '기관실']]);
+  const names = rp.weapons(g).map((w) => w.name);
+  assert.ok(names.includes('우리 서버 검') && names.includes('흑철 장검') && !names.includes('사냥용 활'));
+  assert.equal(rp.weapons(g).find((w) => w.name === '녹슨 검').starter, 0);
+  assert.equal(rp.character(g, 'a').atk, 8);
+  assert.deepEqual(rp.importWorld(g).added, 0);
+  const press = (button) => go(null, null, {}, { admin: true, user: 'boss', button });
+  assert.match(title(await press('set:lore')), /불러올까요/);
+  assert.match(text(await press('set:loreok')), /추가 0개/);
 });

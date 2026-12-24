@@ -50,6 +50,11 @@ CREATE TABLE IF NOT EXISTS scores (
   guild TEXT, board TEXT, user TEXT, points INTEGER, PRIMARY KEY (guild, board, user));
 `);
 
+// v1.2 이전 DB에는 종족 열이 없다
+if (!db.prepare('PRAGMA table_info(characters)').all().some((c) => c.name === 'race')) {
+  db.exec("ALTER TABLE characters ADD COLUMN race TEXT NOT NULL DEFAULT '인간'");
+}
+
 const cache = new Map();
 const prep = (sql) => {
   if (!cache.has(sql)) cache.set(sql, db.prepare(sql));

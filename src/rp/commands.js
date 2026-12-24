@@ -2,6 +2,7 @@ import {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder as Slash,
 } from 'discord.js';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { MAX_AMOUNT } from '../config.js';
 import { settings } from '../settings.js';
 import { characterCard } from '../lib/cards.js';
@@ -9,6 +10,8 @@ import { COLOR, EPHEMERAL, PERM, UserError, embed, escapeMd, money, stamp, sugge
 import { photoPath, removePhoto, savePhoto } from './photos.js';
 import * as rp from './service.js';
 
+const LORE = JSON.parse(readFileSync(new URL('./lore.json', import.meta.url), 'utf8'));
+const races = rp.RACES.map((name) => ({ name, value: name }));
 const ids = (i) => [i.guildId, i.user.id];
 const amountOption = (o) => o.setName('금액').setDescription('LEVC 금액').setMinValue(1).setMaxValue(MAX_AMOUNT).setRequired(true);
 const starters = (rows) => rows.filter((r) => r.starter);
@@ -16,7 +19,7 @@ const pick = (rows, note) => rows.map((r) => ({ name: note ? `${r.name} (${note(
 
 async function card(c) {
   const png = await characterCard({ ...c, balance: rp.wallet(c.guild, c.user).balance, photo: photoPath(c.photo) });
-  return new AttachmentBuilder(png, { name: 'character.png', description: `${c.name}, 레벨 ${c.level}, 무기 ${c.weapon}, 위치 ${c.location}` });
+  return new AttachmentBuilder(png, { name: 'character.png', description: `${c.name}, ${c.race}, 레벨 ${c.level}, ${c.rank}, 무기 ${c.weapon}, 위치 ${c.location}` });
 }
 
 const 캐릭터 = {
@@ -25,6 +28,7 @@ const 캐릭터 = {
       .addStringOption((o) => o.setName('이름').setDescription('캐릭터 이름').setMaxLength(24).setRequired(true))
       .addStringOption((o) => o.setName('무기').setDescription('시작 무기').setAutocomplete(true).setRequired(true))
       .addStringOption((o) => o.setName('시작지점').setDescription('시작 지점').setAutocomplete(true).setRequired(true))
+      .addStringOption((o) => o.setName('종족').setDescription('종족 (비우면 인간)').addChoices(races))
       .addAttachmentOption((o) => o.setName('사진').setDescription('캐릭터 사진 (8MB 이하)'))
       .addStringOption((o) => o.setName('나이').setDescription('나이').setMaxLength(20))
       .addStringOption((o) => o.setName('소개').setDescription('캐릭터 소개').setMaxLength(300)))
@@ -32,6 +36,7 @@ const 캐릭터 = {
       .addUserOption((o) => o.setName('유저').setDescription('볼 사람 (비우면 나)')))
     .addSubcommand((s) => s.setName('수정').setDescription('입력한 항목만 바꿉니다')
       .addStringOption((o) => o.setName('이름').setDescription('새 이름').setMaxLength(24))
+      .addStringOption((o) => o.setName('종족').setDescription('새 종족').addChoices(races))
       .addAttachmentOption((o) => o.setName('사진').setDescription('새 사진 (8MB 이하)'))
       .addStringOption((o) => o.setName('나이').setDescription('새 나이').setMaxLength(20))
       .addStringOption((o) => o.setName('소개').setDescription('새 소개').setMaxLength(300)))
@@ -59,7 +64,7 @@ const 캐릭터 = {
       await i.deferReply();
       return i.editReply({ files: [await card(c)] });
     }
-    const patch = { name: opt('이름'), age: opt('나이'), bio: opt('소개') };
+    const patch = { name: opt('이름'), race: opt('종족'), age: opt('나이'), bio: opt('소개') };
     const file = i.options.getAttachment('사진');
     if (sub === '생성') {
       if (!patch.name) throw new UserError('이름을 입력해 주세요.');
@@ -107,23 +112,23 @@ const 이동 = {
   rpOnly: true,
   data: new Slash().setName('이동').setDescription('다른 지역으로 이동합니다')
     .addStringOption((o) => o.setName('지역').setDescription('갈 곳').setAutocomplete(true).setRequired(true)),
-  autocomplete: (i) => suggest(i, pick(rp.locations(i.guildId), (l) => `위험 ${l.danger}`)),
+  autocomplete: (i) => suggest(i, pick(rp.locations(i.guildId), (l) => `위험 ${l.danger}, ${rp.foeOf(l)}`)),
   execute(i) {
     const { character: c, place } = rp.travel(...ids(i), i.options.getString('지역'));
-    return i.reply({ embeds: [embed(place.name, `${escapeMd(c.name)}, ${c.location}을(를) 떠나 도착했습니다.\n\n${place.descr}\n\n위험도 ${place.danger} · 기본 보상 ${money(place.reward)}`)] });
+    return i.reply({ embeds: [embed(place.name, `${escapeMd(c.name)}, ${c.location}을(를) 떠나 도착했습니다.\n\n${place.descr}\n\n출현 ${rp.foeOf(place)}\n위험도 ${place.danger} · 기본 보상 ${money(place.reward)}`)] });
   },
 };
 
 const 사냥 = {
   rpOnly: true,
-  data: new Slash().setName('사냥').setDescription('현재 지역에서 사냥해 LEVC와 경험치를 얻습니다 '),
+  data: new Slash().setName('사냥').setDescription('현재 지역에서 사냥해 LEVC와 경험치를 얻습니다'),
   execute(i) {
     const r = rp.hunt(...ids(i));
     const text = [
-      r.win ? `${escapeMd(r.character.name)}의 ${r.character.weapon}이(가) 적중했습니다.` : `${escapeMd(r.character.name)}, 상처를 입고 물러났습니다.`,
+      r.win ? `${escapeMd(r.character.name)}, ${r.character.weapon}(으)로 ${r.foe} 처치.` : `${escapeMd(r.character.name)}, ${r.foe} 앞에서 상처를 입고 물러났습니다.`,
       `성공 확률 ${Math.round(r.chance * 100)}%`,
       `${r.win ? `**+${money(r.reward)}** · ` : ''}+${r.xp} XP`,
-      r.levelUp && `레벨 ${r.levelUp}이 되었습니다.`,
+      r.levelUp && `레벨 ${r.levelUp} 달성. 장 등급 ${rp.rankOf(r.levelUp)}`,
     ].filter(Boolean).join('\n');
     return i.reply({ embeds: [embed(`${r.place.name}: 사냥 ${r.win ? '성공' : '실패'}`, text, r.win ? COLOR.main : COLOR.ink)] });
   },
@@ -208,7 +213,7 @@ const 일하기 = {
   data: new Slash().setName('일하기').setDescription('일해서 LEVC를 법니다'),
   execute(i) {
     const r = rp.work(...ids(i));
-    return i.reply({ embeds: [embed(`+${money(r.amount)}`, `교대 근무를 마쳤습니다. 잔액 ${money(r.balance)}`)] });
+    return i.reply({ embeds: [embed(`+${money(r.amount)}`, `사무소 의뢰를 마쳤습니다. 잔액 ${money(r.balance)}`)] });
   },
 };
 
@@ -230,6 +235,23 @@ const 부자순위 = {
   execute: (i) => i.reply({
     embeds: [embed('LEVC 보유 순위', rp.richest(i.guildId).map((r, n) => `${n + 1}. <@${r.user}> · ${money(r.balance)}`).join('\n') || '아직 지갑을 연 사람이 없습니다.')],
   }),
+};
+
+const 백과 = {
+  data: new Slash().setName('백과').setDescription('라시안컷 세계관을 찾아봅니다')
+    .addStringOption((o) => o.setName('항목').setDescription('찾을 항목 (비우면 전체 목록)').setAutocomplete(true)),
+  autocomplete: (i) => suggest(i, pick(LORE, (x) => x.group)),
+  execute(i) {
+    const name = i.options.getString('항목')?.trim();
+    if (!name) {
+      const groups = Object.entries(Object.groupBy(LORE, (x) => x.group));
+      return i.reply({ embeds: [embed('라시안컷 백과', '`/백과 항목`에 이름을 넣으면 자세히 볼 수 있습니다.')
+        .addFields(groups.map(([group, rows]) => ({ name: group, value: rows.map((x) => x.name).join(', ') })))] });
+    }
+    const x = LORE.find((e) => e.name.toLowerCase() === name.toLowerCase());
+    if (!x) throw new UserError('백과에 없는 항목입니다. 자동 완성 목록에서 골라 주세요.');
+    return i.reply({ embeds: [embed(x.name, x.text).setFooter({ text: x.legacy ? `${x.group} (구버전 문서 기준)` : x.group })] });
+  },
 };
 
 const nameOption = (o) => o.setName('이름').setDescription('이름').setMaxLength(24).setRequired(true);
@@ -280,7 +302,7 @@ const 경제관리 = {
   },
 };
 
-export const commands = [캐릭터, 연기, 이동, 사냥, 결투, 상점, 장착, 지갑, 출석, 일하기, 송금, 부자순위, 세계관, 경제관리];
+export const commands = [캐릭터, 연기, 이동, 사냥, 결투, 상점, 장착, 지갑, 출석, 일하기, 송금, 부자순위, 백과, 세계관, 경제관리];
 
 export const buttons = {
   async chardel(i) {

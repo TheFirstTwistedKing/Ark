@@ -17,6 +17,41 @@ export const saveLocation = (g, l) => run('INSERT OR REPLACE INTO locations VALU
 export const weapons = (g) => (seed(g), all('SELECT * FROM weapons WHERE guild = ? ORDER BY price, name', g));
 export const locations = (g) => (seed(g), all('SELECT * FROM locations WHERE guild = ? ORDER BY danger, name', g));
 
+// 라시안컷 이전의 임시 기본값. 불러오기를 할 때 정리한다
+const OLD_WORLD = {
+  weapons: ['녹슨 검', '사냥용 활', '정비 해머', '강화 석궁', '용접 창', '심해 작살포'],
+  locations: ['상층 갑판', '기관실', '화물 구역', '수몰 구역', '심연 격벽'],
+};
+const IN_USE = {
+  weapons: 'SELECT 1 x FROM characters WHERE guild = ?1 AND weapon = ?2 UNION SELECT 1 FROM inventory WHERE guild = ?1 AND item = ?2',
+  locations: 'SELECT 1 x FROM characters WHERE guild = ?1 AND location = ?2',
+};
+
+/** 이미 쓰던 서버에 기본 세계관을 넣는다. 서버가 직접 만든 항목과 캐릭터가 가진 것은 건드리지 않는다. */
+export function importWorld(guild) {
+  return tx(() => {
+    const result = { added: 0, removed: 0, kept: [] };
+    for (const [table, save] of [['weapons', saveWeapon], ['locations', saveLocation]]) {
+      const find = (name) => get(`SELECT 1 x FROM ${table} WHERE guild = ? AND name = ?`, guild, name);
+      for (const item of WORLD[table]) if (!find(item.name)) { save(guild, item); result.added++; }
+      for (const name of OLD_WORLD[table].filter(find)) {
+        if (get(IN_USE[table], guild, name)) {
+          run(`UPDATE ${table} SET starter = 0 WHERE guild = ? AND name = ?`, guild, name);
+          result.kept.push(name);
+        } else {
+          run(`DELETE FROM ${table} WHERE guild = ? AND name = ?`, guild, name);
+          result.removed++;
+        }
+      }
+      // 같은 이름을 시작용이 아니게 고쳐 둔 서버라도 시작용 하나는 남긴다
+      if (!get(`SELECT 1 x FROM ${table} WHERE guild = ? AND starter = 1`, guild)) {
+        run(`UPDATE ${table} SET starter = 1 WHERE guild = ? AND name = ?`, guild, WORLD[table][0].name);
+      }
+    }
+    return result;
+  });
+}
+
 export function removeWorldItem(guild, kind, name) {
   const [table, column, label] = kind === 'weapon' ? ['weapons', 'weapon', '무기'] : ['locations', 'location', '지역'];
   const row = get(`SELECT * FROM ${table} WHERE guild = ? AND name = ?`, guild, name);
@@ -99,24 +134,36 @@ export const history = (g, u) => all('SELECT * FROM ledger WHERE guild = ? AND u
 export const levelOf = (xp) => Math.floor(Math.sqrt(xp / 50)) + 1;
 export const xpFor = (level) => 50 * (level - 1) ** 2;
 
+export const RACES = ['인간', '반암형인', '차원 유랑자'];
+
+// 장 등급제: 숫자가 작을수록 강하고 신장이 가장 높다. 두 레벨마다 한 등급 오른다
+export const RANKS = ['10장', '9장', '8장', '7장', '6장', '5장', '4장', '준3장', '3장', '준2장', '2장', '준1장', '1장', '신장'];
+export const rankOf = (level) => RANKS[Math.min(Math.floor((level - 1) / 2), RANKS.length - 1)];
+
+// 암형체 등급: 위험도가 11 오를 때마다 한 등급 강해진다
+export const UMBRA = ['Talc', 'Gypsum', 'Calcite', 'Fluorite', 'Apatite', 'Orthoclase', 'Quartz', 'Topaz', 'Corundum', 'Nexus'];
+const FOES = new Map(WORLD.locations.filter((l) => l.foe).map((l) => [l.name, l.foe]));
+export const foeOf = (place) => FOES.get(place.name) ?? `암형체 ${UMBRA[Math.min(Math.floor(place.danger / 11), UMBRA.length - 1)]}`;
+
 export function character(guild, user, other = false) {
   const c = get('SELECT * FROM characters WHERE guild = ? AND user = ?', guild, user);
   if (!c) throw new UserError(other ? '상대에게 캐릭터가 없습니다.' : '캐릭터가 없습니다. `/캐릭터 생성`으로 먼저 만들어 주세요.');
   c.atk = get('SELECT atk FROM weapons WHERE guild = ? AND name = ?', guild, c.weapon)?.atk ?? 1;
   c.level = levelOf(c.xp);
+  c.rank = rankOf(c.level);
   c.power = c.atk + c.level * 2;
   c.nextXp = xpFor(c.level + 1);
   c.progress = (c.xp - xpFor(c.level)) / (c.nextXp - xpFor(c.level));
   return c;
 }
 
-export function createCharacter(guild, user, { name, weapon, location, age = null, bio = null, photo = null }) {
+export function createCharacter(guild, user, { name, weapon, location, race = null, age = null, bio = null, photo = null }) {
   return tx(() => {
     if (get('SELECT 1 x FROM characters WHERE guild = ? AND user = ?', guild, user)) throw new UserError('이미 캐릭터가 있습니다.');
     if (!weapons(guild).some((w) => w.name === weapon && w.starter)) throw new UserError('시작 무기는 목록에서 골라 주세요.');
     if (!locations(guild).some((l) => l.name === location && l.starter)) throw new UserError('시작 지점은 목록에서 골라 주세요.');
-    run('INSERT INTO characters (guild, user, name, age, bio, weapon, location, photo, created) VALUES (?,?,?,?,?,?,?,?,?)',
-      guild, user, name, age, bio, weapon, location, photo, Date.now());
+    run('INSERT INTO characters (guild, user, name, race, age, bio, weapon, location, photo, created) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      guild, user, name, race ?? RACES[0], age, bio, weapon, location, photo, Date.now());
     run('INSERT OR IGNORE INTO inventory VALUES (?,?,?)', guild, user, weapon);
     wallet(guild, user);
     return character(guild, user);
@@ -125,7 +172,7 @@ export function createCharacter(guild, user, { name, weapon, location, age = nul
 
 export function editCharacter(guild, user, patch) {
   character(guild, user);
-  for (const key of ['name', 'age', 'bio', 'photo']) {
+  for (const key of ['name', 'race', 'age', 'bio', 'photo']) {
     if (patch[key] != null) run(`UPDATE characters SET ${key} = ? WHERE guild = ? AND user = ?`, patch[key], guild, user);
   }
   return character(guild, user);
@@ -186,7 +233,7 @@ export function hunt(guild, user, now = Date.now(), rng = Math.random) {
     const xp = Math.round((win ? 10 + place.danger : 4) * (s.huntXp / 100));
     if (reward) changeBalance(guild, user, reward, `사냥: ${place.name}`);
     run('UPDATE characters SET xp = xp + ? WHERE guild = ? AND user = ?', xp, guild, user);
-    return { win, reward, xp, chance, place, levelUp: levelOf(c.xp + xp) > c.level ? levelOf(c.xp + xp) : 0, character: c };
+    return { win, reward, xp, chance, place, foe: foeOf(place), levelUp: levelOf(c.xp + xp) > c.level ? levelOf(c.xp + xp) : 0, character: c };
   });
 }
 

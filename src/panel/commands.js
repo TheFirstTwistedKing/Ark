@@ -59,7 +59,7 @@ function worldView(guildId, note) {
   const list = (kind) => KIND[kind].rows(guildId).slice(0, PAGE).map((r) => `**${r.name}** ${r[KIND[kind].a[0]]} / ${r[KIND[kind].b[0]].toLocaleString('ko-KR')}${r.starter ? ' · 시작용' : ''}`).join('\n');
   return {
     embeds: [embed('설정: 세계관', `${note ? `${note}\n\n` : ''}무기 (공격력 / 가격)\n${list('weapon')}\n\n지역 (위험도 / 보상)\n${list('location')}`)],
-    components: [categoryMenu('world'), ...menus, row(button('set:add:weapon', '무기 추가', ButtonStyle.Primary), button('set:add:location', '지역 추가', ButtonStyle.Primary))],
+    components: [categoryMenu('world'), ...menus, row(button('set:add:weapon', '무기 추가', ButtonStyle.Primary), button('set:add:location', '지역 추가', ButtonStyle.Primary), button('set:lore', '라시안컷 불러오기'))],
   };
 }
 
@@ -163,6 +163,14 @@ const actions = {
     saveSettings(i.guildId, structuredClone(Object.fromEntries(items.map((x) => [x.key, DEFAULTS[x.key]]))));
     await i.update(view(i.guildId, cat, '기본값으로 되돌렸습니다.'));
     await report(i.guild, '설정 초기화', `${label}\n담당: <@${i.user.id}>`);
+  },
+  lore: (i) => i.update({
+    embeds: [embed('라시안컷 세계관을 불러올까요?', '없는 무기와 지역을 추가하고, 예전 임시 세계관(녹슨 검, 기관실 등)은 지웁니다.\n직접 만든 항목은 그대로 둡니다. 캐릭터가 쓰는 예전 항목도 남기되 시작용에서만 뺍니다.')],
+    components: [row(button('set:loreok', '불러오기', ButtonStyle.Primary), button('set:back:world', '돌아가기'))],
+  }),
+  loreok(i) {
+    const { added, removed, kept } = rp.importWorld(i.guildId);
+    return i.update(view(i.guildId, 'world', `추가 ${added}개, 삭제 ${removed}개${kept.length ? `\n사용 중이라 남긴 항목: ${kept.join(', ')}` : ''}`));
   },
   add: (i, kind) => i.showModal(worldModal(kind)),
   pick(i, kind) {
