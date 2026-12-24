@@ -4,11 +4,10 @@ import {
 } from '@discordjs/voice';
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, Events } from 'discord.js';
 import { COLOR, UserError, duration, embed, escapeMd } from '../lib/util.js';
+import { settings } from '../settings.js';
 import { Queue } from './queue.js';
 import { openStream } from './source.js';
 
-const IDLE_MS = 3 * 60_000;
-const ALONE_MS = 60_000;
 export const players = new Map();
 
 export const panel = (paused = false) => {
@@ -22,8 +21,7 @@ export class Player {
     this.channelId = channel.id;
     this.text = textChannel;
     this.queue = new Queue();
-    this.volume = 50;
-    this.failures = 0;
+    this.volume = settings(this.guild.id).volume;
     this.source = null;
     this.resource = null;
     this.forced = false;
@@ -55,7 +53,8 @@ export class Player {
   }
 
   enqueue(track) {
-    if (!this.queue.add(track)) throw new UserError('대기열이 가득 찼습니다. 최대 100곡입니다.');
+    const { maxQueue } = settings(this.guild.id);
+    if (!this.queue.add(track, maxQueue)) throw new UserError(`대기열이 가득 찼습니다. 최대 ${maxQueue}곡입니다.`);
     if (this.queue.current) return this.queue.items.length;
     this.advance();
     return 0;
@@ -68,7 +67,7 @@ export class Player {
     clearTimeout(this.idleTimer);
     const track = this.queue.next(options);
     if (!track) {
-      this.idleTimer = setTimeout(() => this.destroy(), IDLE_MS);
+      this.idleTimer = setTimeout(() => this.destroy(), settings(this.guild.id).idleMinutes * 60_000);
       return;
     }
     this.source = openStream(track);
@@ -155,6 +154,6 @@ export function register(client) {
     const channel = after.guild.channels.cache.get(p.channelId);
     const alone = !channel?.members.some((m) => !m.user.bot);
     clearTimeout(p.aloneTimer);
-    if (alone) p.aloneTimer = setTimeout(() => p.destroy(), ALONE_MS);
+    if (alone) p.aloneTimer = setTimeout(() => p.destroy(), settings(after.guild.id).aloneMinutes * 60_000);
   });
 }

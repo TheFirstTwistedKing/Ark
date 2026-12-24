@@ -2,14 +2,15 @@ import {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder as Slash,
 } from 'discord.js';
 import { randomUUID } from 'node:crypto';
-import { ECONOMY } from '../config.js';
+import { MAX_AMOUNT } from '../config.js';
+import { settings } from '../settings.js';
 import { characterCard } from '../lib/cards.js';
 import { COLOR, EPHEMERAL, PERM, UserError, embed, escapeMd, money, stamp, suggest } from '../lib/util.js';
 import { photoPath, removePhoto, savePhoto } from './photos.js';
 import * as rp from './service.js';
 
 const ids = (i) => [i.guildId, i.user.id];
-const amountOption = (o) => o.setName('금액').setDescription('LEVC 금액').setMinValue(1).setMaxValue(ECONOMY.maxAmount).setRequired(true);
+const amountOption = (o) => o.setName('금액').setDescription('LEVC 금액').setMinValue(1).setMaxValue(MAX_AMOUNT).setRequired(true);
 const starters = (rows) => rows.filter((r) => r.starter);
 const pick = (rows, note) => rows.map((r) => ({ name: note ? `${r.name} (${note(r)})` : r.name, value: r.name }));
 
@@ -83,6 +84,7 @@ const 캐릭터 = {
 };
 
 const 연기 = {
+  rpOnly: true,
   data: new Slash().setName('연기').setDescription('내 캐릭터로 말하거나 행동합니다')
     .addStringOption((o) => o.setName('대사').setDescription('캐릭터가 하는 말').setMaxLength(1500))
     .addStringOption((o) => o.setName('행동').setDescription('캐릭터의 행동 묘사').setMaxLength(1000)),
@@ -102,6 +104,7 @@ const 연기 = {
 };
 
 const 이동 = {
+  rpOnly: true,
   data: new Slash().setName('이동').setDescription('다른 지역으로 이동합니다')
     .addStringOption((o) => o.setName('지역').setDescription('갈 곳').setAutocomplete(true).setRequired(true)),
   autocomplete: (i) => suggest(i, pick(rp.locations(i.guildId), (l) => `위험 ${l.danger}`)),
@@ -112,7 +115,8 @@ const 이동 = {
 };
 
 const 사냥 = {
-  data: new Slash().setName('사냥').setDescription('현재 지역에서 사냥해 LEVC와 경험치를 얻습니다 (10분마다)'),
+  rpOnly: true,
+  data: new Slash().setName('사냥').setDescription('현재 지역에서 사냥해 LEVC와 경험치를 얻습니다 '),
   execute(i) {
     const r = rp.hunt(...ids(i));
     const text = [
@@ -127,12 +131,16 @@ const 사냥 = {
 
 const duels = new Map();
 const 결투 = {
+  rpOnly: true,
   data: new Slash().setName('결투').setDescription('다른 캐릭터에게 결투를 신청합니다')
     .addUserOption((o) => o.setName('상대').setDescription('결투 상대').setRequired(true))
-    .addIntegerOption((o) => o.setName('판돈').setDescription('이긴 쪽이 받는 LEVC').setMinValue(0).setMaxValue(ECONOMY.maxAmount)),
+    .addIntegerOption((o) => o.setName('판돈').setDescription('이긴 쪽이 받는 LEVC').setMinValue(0).setMaxValue(MAX_AMOUNT)),
   async execute(i) {
     const target = i.options.getUser('상대');
     const bet = i.options.getInteger('판돈') ?? 0;
+    const { duel, maxBet } = settings(i.guildId);
+    if (!duel) throw new UserError('이 서버에서는 결투를 쓸 수 없습니다.');
+    if (bet > maxBet) throw new UserError(`판돈은 ${money(maxBet)}까지입니다.`);
     if (target.bot || target.id === i.user.id) throw new UserError('다른 유저를 골라 주세요.');
     const [a, b] = [rp.character(...ids(i)), rp.character(i.guildId, target.id, true)];
     if (rp.wallet(...ids(i)).balance < bet) throw new UserError('잔액이 부족합니다.');
@@ -197,7 +205,7 @@ const 출석 = {
 };
 
 const 일하기 = {
-  data: new Slash().setName('일하기').setDescription('일해서 LEVC를 법니다 (1시간마다)'),
+  data: new Slash().setName('일하기').setDescription('일해서 LEVC를 법니다'),
   execute(i) {
     const r = rp.work(...ids(i));
     return i.reply({ embeds: [embed(`+${money(r.amount)}`, `교대 근무를 마쳤습니다. 잔액 ${money(r.balance)}`)] });
@@ -209,6 +217,7 @@ const 송금 = {
     .addUserOption((o) => o.setName('유저').setDescription('받을 사람').setRequired(true)).addIntegerOption(amountOption),
   execute(i) {
     const user = i.options.getUser('유저');
+    if (!settings(i.guildId).transfer) throw new UserError('이 서버에서는 송금을 쓸 수 없습니다.');
     if (user.bot) throw new UserError('봇에게는 보낼 수 없습니다.');
     const amount = i.options.getInteger('금액');
     const left = rp.transfer(...ids(i), user.id, amount);
@@ -230,7 +239,7 @@ const int = (name, desc, min, max) => (o) => o.setName(name).setDescription(desc
 const 세계관 = {
   data: new Slash().setName('세계관').setDescription('이 서버의 무기와 지역을 편집합니다').setDefaultMemberPermissions(PERM.ManageGuild)
     .addSubcommand((s) => s.setName('무기저장').setDescription('무기를 추가하거나 같은 이름을 덮어씁니다')
-      .addStringOption(nameOption).addIntegerOption(int('공격력', '공격력', 1, 1000)).addIntegerOption(int('가격', 'LEVC 가격', 0, ECONOMY.maxAmount))
+      .addStringOption(nameOption).addIntegerOption(int('공격력', '공격력', 1, 1000)).addIntegerOption(int('가격', 'LEVC 가격', 0, MAX_AMOUNT))
       .addBooleanOption(starterOption).addStringOption(descrOption))
     .addSubcommand((s) => s.setName('지역저장').setDescription('지역을 추가하거나 같은 이름을 덮어씁니다')
       .addStringOption(nameOption).addIntegerOption(int('위험도', '높을수록 사냥이 어렵습니다', 0, 1000)).addIntegerOption(int('보상', '사냥 기본 보상', 0, 1_000_000))

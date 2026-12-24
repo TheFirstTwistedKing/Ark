@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { ECONOMY } from '../config.js';
 import { all, get, run, tx } from '../db.js';
+import { settings } from '../settings.js';
 import { UserError, clamp, dayKey, money, randInt, stamp } from '../lib/util.js';
 
 const WORLD = JSON.parse(readFileSync(new URL('./world.json', import.meta.url), 'utf8'));
@@ -35,8 +35,9 @@ export function removeWorldItem(guild, kind, name) {
 
 // ── 경제
 export function wallet(guild, user) {
-  const created = run('INSERT OR IGNORE INTO wallets (guild, user, balance) VALUES (?,?,?)', guild, user, ECONOMY.startBalance);
-  if (created.changes) log(guild, user, ECONOMY.startBalance, '정착 지원금');
+  const { startBalance } = settings(guild);
+  const created = run('INSERT OR IGNORE INTO wallets (guild, user, balance) VALUES (?,?,?)', guild, user, startBalance);
+  if (created.changes) log(guild, user, startBalance, '정착 지원금');
   return get('SELECT * FROM wallets WHERE guild = ? AND user = ?', guild, user);
 }
 const log = (g, u, delta, reason) => run('INSERT INTO ledger (guild, user, delta, reason, at) VALUES (?,?,?,?,?)', g, u, delta, reason, Date.now());
@@ -69,22 +70,24 @@ export function daily(guild, user, now = Date.now()) {
     const today = dayKey(now);
     if (w.daily_day === today) throw new UserError('오늘은 이미 출석했습니다. 자정(한국 시간)에 초기화됩니다.');
     const streak = w.daily_day === dayKey(now - 86_400_000) ? w.streak + 1 : 1;
-    const amount = ECONOMY.daily + ECONOMY.streakBonus * Math.min(streak - 1, ECONOMY.streakCap);
+    const s = settings(guild);
+    const amount = s.daily + s.streakBonus * Math.min(streak - 1, s.streakCap);
     run('UPDATE wallets SET daily_day = ?, streak = ? WHERE guild = ? AND user = ?', today, streak, guild, user);
     return { amount, streak, balance: changeBalance(guild, user, amount, '출석') };
   });
 }
 
-function cooldown(guild, user, column, wait, now) {
-  const ready = wallet(guild, user)[column] + wait;
+function cooldown(guild, user, column, minutes, now) {
+  const ready = wallet(guild, user)[column] + minutes * 60_000;
   if (ready > now) throw new UserError(`아직 준비되지 않았습니다. ${stamp(ready)} 다시 시도하세요.`);
   run(`UPDATE wallets SET ${column} = ? WHERE guild = ? AND user = ?`, now, guild, user);
 }
 
 export function work(guild, user, now = Date.now(), rng = Math.random) {
   return tx(() => {
-    cooldown(guild, user, 'work_at', ECONOMY.workCooldown, now);
-    const amount = randInt(...ECONOMY.work, rng);
+    const s = settings(guild);
+    cooldown(guild, user, 'work_at', s.workCooldown, now);
+    const amount = randInt(s.workMin, s.workMax, rng);
     return { amount, balance: changeBalance(guild, user, amount, '일') };
   });
 }
@@ -175,11 +178,12 @@ export function hunt(guild, user, now = Date.now(), rng = Math.random) {
     const c = character(guild, user);
     const place = locations(guild).find((l) => l.name === c.location);
     if (!place) throw new UserError('현재 지역이 사라졌습니다. `/이동`으로 옮겨 주세요.');
-    cooldown(guild, user, 'hunt_at', ECONOMY.huntCooldown, now);
+    const s = settings(guild);
+    cooldown(guild, user, 'hunt_at', s.huntCooldown, now);
     const chance = huntChance(c.power, place.danger);
     const win = rng() < chance;
-    const reward = win ? Math.round(place.reward * (0.7 + rng() * 0.6)) : 0;
-    const xp = win ? 10 + place.danger : 4;
+    const reward = win ? Math.round(place.reward * (0.7 + rng() * 0.6) * (s.huntReward / 100)) : 0;
+    const xp = Math.round((win ? 10 + place.danger : 4) * (s.huntXp / 100));
     if (reward) changeBalance(guild, user, reward, `사냥: ${place.name}`);
     run('UPDATE characters SET xp = xp + ? WHERE guild = ? AND user = ?', xp, guild, user);
     return { win, reward, xp, chance, place, levelUp: levelOf(c.xp + xp) > c.level ? levelOf(c.xp + xp) : 0, character: c };

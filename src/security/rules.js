@@ -31,4 +31,4 @@ export function penalty(count, { warnTimeout, warnKick, warnBan }) {
   return null;
 }
 
-export const SPAM = { windowMs: 5000, messages: 7, mentions: 6, repeatWindowMs: 30_000, repeats: 4 };
+export const SPAM = { windowMs: 5000, repeatWindowMs: 30_000 };

@@ -1,7 +1,5 @@
 import { randInt } from '../lib/util.js';
 
-export const MAX_QUEUE = 100;
-
 /** 재생 순서만 담당한다. 음성 연결과 무관해 따로 테스트할 수 있다. */
 export class Queue {
   constructor() {
@@ -10,8 +8,8 @@ export class Queue {
     this.loop = 'off'; // off | one | all
   }
 
-  add(track) {
-    if (this.items.length >= MAX_QUEUE) return false;
+  add(track, max = 100) {
+    if (this.items.length >= max) return false;
     this.items.push(track);
     return true;
   }

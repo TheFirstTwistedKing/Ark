@@ -1,12 +1,16 @@
 import {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder as Slash,
 } from 'discord.js';
-import { ECONOMY } from '../config.js';
+import { MAX_AMOUNT } from '../config.js';
+import { settings } from '../settings.js';
 import { bracketCard } from '../lib/cards.js';
 import { COLOR, PERM, UserError, embed, escapeMd, money, need, stamp, suggest } from '../lib/util.js';
 import * as svc from './service.js';
 
-const MANAGE = [PERM.ManageEvents, '이벤트 관리하기'];
+function needHost(i) {
+  const role = settings(i.guildId).contestRole;
+  if (!(role && i.member.roles.cache.has(role))) need(i, PERM.ManageEvents, '이벤트 관리하기');
+}
 const row = (...buttons) => new ActionRowBuilder().addComponents(buttons);
 const button = (id, label, style = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
 
@@ -47,8 +51,8 @@ const 대회 = {
   data: new Slash().setName('대회').setDescription('토너먼트를 엽니다 (채널마다 하나씩)')
     .addSubcommand((s) => s.setName('생성').setDescription('참가 신청을 받습니다')
       .addStringOption((o) => o.setName('이름').setDescription('대회 이름').setMaxLength(60).setRequired(true))
-      .addIntegerOption((o) => o.setName('정원').setDescription('최대 인원 (기본 16)').setMinValue(2).setMaxValue(64))
-      .addIntegerOption((o) => o.setName('상금').setDescription('우승자에게 새로 지급할 LEVC (서버 관리 권한 필요)').setMinValue(0).setMaxValue(ECONOMY.maxAmount)))
+      .addIntegerOption((o) => o.setName('정원').setDescription('최대 인원 (비우면 서버 기본값)').setMinValue(2).setMaxValue(64))
+      .addIntegerOption((o) => o.setName('상금').setDescription('우승자에게 새로 지급할 LEVC (서버 관리 권한 필요)').setMinValue(0).setMaxValue(MAX_AMOUNT)))
     .addSubcommand((s) => s.setName('시작').setDescription('신청을 마감하고 대진을 추첨합니다'))
     .addSubcommand((s) => s.setName('대진표').setDescription('대진표를 봅니다'))
     .addSubcommand((s) => s.setName('결과').setDescription('경기 결과를 기록하거나 고칩니다')
@@ -58,11 +62,11 @@ const 대회 = {
   autocomplete: (i) => suggest(i, playable(svc.activeCup(i.guildId, i.channelId))),
   async execute(i) {
     const sub = i.options.getSubcommand();
-    if (sub !== '대진표') need(i, ...MANAGE);
+    if (sub !== '대진표') needHost(i);
     if (sub === '생성') {
       const prize = i.options.getInteger('상금') ?? 0;
       if (prize) need(i, PERM.ManageGuild, '서버 관리하기');
-      const c = svc.createCup({ guild: i.guildId, channel: i.channelId, name: i.options.getString('이름'), max: i.options.getInteger('정원') ?? 16, prize, host: i.user.id });
+      const c = svc.createCup({ guild: i.guildId, channel: i.channelId, name: i.options.getString('이름'), max: i.options.getInteger('정원') ?? settings(i.guildId).cupMax, prize, host: i.user.id });
       await i.reply(lobby(c));
       svc.setCupMessage(c.id, (await i.fetchReply()).id);
       return;
@@ -127,7 +131,7 @@ const 투표 = {
   data: new Slash().setName('투표').setDescription('버튼 투표를 엽니다')
     .addStringOption((o) => o.setName('주제').setDescription('투표 주제').setMaxLength(200).setRequired(true))
     .addStringOption((o) => o.setName('항목').setDescription('쉼표로 구분 (2개에서 10개)').setMaxLength(800).setRequired(true))
-    .addIntegerOption((o) => o.setName('분').setDescription('진행 시간(분), 기본 60').setMinValue(1).setMaxValue(43_200))
+    .addIntegerOption((o) => o.setName('분').setDescription('진행 시간(분), 비우면 서버 기본값').setMinValue(1).setMaxValue(43_200))
     .addBooleanOption((o) => o.setName('복수선택').setDescription('여러 항목을 고를 수 있게 합니다')),
   async execute(i) {
     const options = [...new Set(i.options.getString('항목').split(/[,，]/).map((s) => s.trim()).filter(Boolean))];
@@ -135,7 +139,7 @@ const 투표 = {
     if (options.some((o) => o.length > 80)) throw new UserError('항목 하나는 80자까지입니다.');
     const p = svc.createPoll({
       guild: i.guildId, channel: i.channelId, question: i.options.getString('주제'), options,
-      multi: i.options.getBoolean('복수선택') ?? false, endsAt: Date.now() + (i.options.getInteger('분') ?? 60) * 60_000, host: i.user.id,
+      multi: i.options.getBoolean('복수선택') ?? false, endsAt: Date.now() + (i.options.getInteger('분') ?? settings(i.guildId).pollMinutes) * 60_000, host: i.user.id,
     });
     await i.reply(pollView(p));
     svc.setPollMessage(p.id, (await i.fetchReply()).id);
@@ -160,7 +164,7 @@ const 점수 = {
       const rows = svc.ranking(i.guildId, board).map((r) => `${r.place}위 <@${r.user}> · ${r.points.toLocaleString('ko-KR')}점`);
       return i.reply({ embeds: [embed(`${board} 순위`, rows.join('\n') || '아직 점수가 없습니다.')] });
     }
-    need(i, ...MANAGE);
+    needHost(i);
     if (sub === '초기화') {
       if (!svc.resetBoard(i.guildId, board)) throw new UserError('그런 점수판이 없습니다.');
       return i.reply({ embeds: [embed(`${board} 초기화`, null, COLOR.danger)] });
@@ -185,7 +189,7 @@ export const buttons = {
     const p = svc.poll(Number(id));
     if (!p) throw new UserError('없는 투표입니다.');
     if (option === 'end') {
-      if (i.user.id !== p.host) need(i, ...MANAGE);
+      if (i.user.id !== p.host) needHost(i);
       svc.closePoll(p.id);
     } else svc.vote(p.id, i.user.id, Number(option));
     return i.update(pollView(svc.poll(p.id)));

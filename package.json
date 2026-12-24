@@ -1,6 +1,6 @@
 {
   "name": "ark-bot",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "롤플레이, 보안, 음악, 대회 기능을 갖춘 디스코드 봇",
   "type": "module",
