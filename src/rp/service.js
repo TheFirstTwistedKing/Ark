@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { all, get, run, tx } from '../db.js';
 import { settings } from '../settings.js';
-import { UserError, clamp, dayKey, money, randInt, stamp } from '../lib/util.js';
+import { UserError, clamp, dayKey, josa, money, randInt, stamp } from '../lib/util.js';
 
 const WORLD = JSON.parse(readFileSync(new URL('./world.json', import.meta.url), 'utf8'));
 
@@ -55,12 +55,12 @@ export function importWorld(guild) {
 export function removeWorldItem(guild, kind, name) {
   const [table, column, label] = kind === 'weapon' ? ['weapons', 'weapon', '무기'] : ['locations', 'location', '지역'];
   const row = get(`SELECT * FROM ${table} WHERE guild = ? AND name = ?`, guild, name);
-  if (!row) throw new UserError(`그런 ${label}이(가) 없습니다.`);
+  if (!row) throw new UserError(`그런 ${josa(label, '이')} 없습니다.`);
   if (row.starter && get(`SELECT COUNT(*) n FROM ${table} WHERE guild = ? AND starter = 1`, guild).n <= 1) {
-    throw new UserError(`시작 ${label}은(는) 최소 한 개 남아 있어야 합니다.`);
+    throw new UserError(`시작 ${josa(label, '은')} 최소 한 개 남아 있어야 합니다.`);
   }
   if (get(`SELECT 1 x FROM characters WHERE guild = ? AND ${column} = ?`, guild, name)) {
-    throw new UserError(`이 ${label}을(를) 쓰는 캐릭터가 있어 삭제할 수 없습니다.`);
+    throw new UserError(`이 ${josa(label, '을')} 쓰는 캐릭터가 있어 삭제할 수 없습니다.`);
   }
   tx(() => {
     run(`DELETE FROM ${table} WHERE guild = ? AND name = ?`, guild, name);

@@ -349,3 +349,14 @@ test('라시안컷 불러오기: 쓰는 항목과 직접 만든 항목은 남기
   assert.match(title(await press('set:lore')), /불러올까요/);
   assert.match(text(await press('set:loreok')), /추가 0개/);
 });
+
+test('조사는 받침에 맞춰 붙는다', async () => {
+  const { josa } = await import('../src/lib/util.js');
+  const cases = [
+    ['베일', '을', '베일을'], ['노아', '을', '노아를'], ['카엘리스칼레프', '을', '카엘리스칼레프를'], ['권총', '이', '권총이'], ['지역', '은', '지역은'], ['무기', '은', '무기는'],
+    ['흑철 장검', '으로', '흑철 장검으로'], ['넥서스 단칼', '으로', '넥서스 단칼로'], ['망치', '으로', '망치로'],
+    ['3', '을', '3을'], ['2', '을', '2를'], ['8', '으로', '8로'], ['Noa', '이', 'Noa가'], ['Kevin', '이', 'Kevin이'],
+    ['횟수 (10초)', '은', '횟수 (10초)는'], ['베일\\*', '을', '베일\\*을'], ['베일'.normalize('NFD'), '을', `${'베일'.normalize('NFD')}을`], ['★', '을', '★을(를)'],
+  ];
+  for (const [word, kind, want] of cases) assert.equal(josa(word, kind), want);
+});

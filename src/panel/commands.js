@@ -4,7 +4,7 @@ import {
 } from 'discord.js';
 import { MAX_AMOUNT } from '../config.js';
 import { DEFAULTS, saveSettings, settings } from '../settings.js';
-import { COLOR, EPHEMERAL, PERM, UserError, embed, need } from '../lib/util.js';
+import { COLOR, EPHEMERAL, PERM, UserError, embed, josa, need } from '../lib/util.js';
 import * as rp from '../rp/service.js';
 import { report } from '../security/guard.js';
 import { CATEGORIES, ITEMS, conflict, parseNumber } from './schema.js';
@@ -91,7 +91,7 @@ const pickedItem = (guildId, kind, name) => {
 
 // ── 저장
 function guardOwner(i, item) {
-  if (item.owner && i.user.id !== i.guild.ownerId) throw new UserError(`${item.label}은(는) 서버 주인만 바꿀 수 있습니다.`);
+  if (item.owner && i.user.id !== i.guild.ownerId) throw new UserError(`${josa(item.label, '은')} 서버 주인만 바꿀 수 있습니다.`);
 }
 
 async function apply(i, item, value) {

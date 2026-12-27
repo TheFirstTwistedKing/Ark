@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { MAX_AMOUNT } from '../config.js';
 import { settings } from '../settings.js';
 import { characterCard } from '../lib/cards.js';
-import { COLOR, EPHEMERAL, PERM, UserError, embed, escapeMd, money, stamp, suggest } from '../lib/util.js';
+import { COLOR, EPHEMERAL, PERM, UserError, embed, escapeMd, josa, money, stamp, suggest } from '../lib/util.js';
 import { photoPath, removePhoto, savePhoto } from './photos.js';
 import * as rp from './service.js';
 
@@ -115,7 +115,7 @@ const 이동 = {
   autocomplete: (i) => suggest(i, pick(rp.locations(i.guildId), (l) => `위험 ${l.danger}, ${rp.foeOf(l)}`)),
   execute(i) {
     const { character: c, place } = rp.travel(...ids(i), i.options.getString('지역'));
-    return i.reply({ embeds: [embed(place.name, `${escapeMd(c.name)}, ${c.location}을(를) 떠나 도착했습니다.\n\n${place.descr}\n\n출현 ${rp.foeOf(place)}\n위험도 ${place.danger} · 기본 보상 ${money(place.reward)}`)] });
+    return i.reply({ embeds: [embed(place.name, `${escapeMd(c.name)}, ${josa(c.location, '을')} 떠나 도착했습니다.\n\n${place.descr}\n\n출현 ${rp.foeOf(place)}\n위험도 ${place.danger} · 기본 보상 ${money(place.reward)}`)] });
   },
 };
 
@@ -125,7 +125,7 @@ const 사냥 = {
   execute(i) {
     const r = rp.hunt(...ids(i));
     const text = [
-      r.win ? `${escapeMd(r.character.name)}, ${r.character.weapon}(으)로 ${r.foe} 처치.` : `${escapeMd(r.character.name)}, ${r.foe} 앞에서 상처를 입고 물러났습니다.`,
+      r.win ? `${escapeMd(r.character.name)}, ${josa(r.character.weapon, '으로')} ${r.foe} 처치.` : `${escapeMd(r.character.name)}, ${r.foe} 앞에서 상처를 입고 물러났습니다.`,
       `성공 확률 ${Math.round(r.chance * 100)}%`,
       `${r.win ? `**+${money(r.reward)}** · ` : ''}+${r.xp} XP`,
       r.levelUp && `레벨 ${r.levelUp} 달성. 장 등급 ${rp.rankOf(r.levelUp)}`,
@@ -319,7 +319,7 @@ export const buttons = {
     const r = rp.duel(i.guildId, d.a, d.b, d.bet);
     return i.update({
       content: '', components: [],
-      embeds: [embed(`${r.winner.name} 승리`, `${escapeMd(r.winner.name)}의 ${r.winner.weapon}이(가) ${escapeMd(r.loser.name)}을(를) 쓰러뜨렸습니다.\n승률 ${Math.round(r.chance * 100)}%${d.bet ? `\n<@${r.winner.user}> **+${money(d.bet)}**` : ''}`)],
+      embeds: [embed(`${r.winner.name} 승리`, `${escapeMd(r.winner.name)}의 ${josa(r.winner.weapon, '이')} ${josa(escapeMd(r.loser.name), '을')} 쓰러뜨렸습니다.\n승률 ${Math.round(r.chance * 100)}%${d.bet ? `\n<@${r.winner.user}> **+${money(d.bet)}**` : ''}`)],
     });
   },
 };
