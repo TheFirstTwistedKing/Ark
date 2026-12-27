@@ -33,14 +33,35 @@ export const DEFAULTS = {
   workMax: 320,
   workCooldown: 60, // 분
   transfer: true,
+  offCommands: [], // 끈 경제 명령어 이름
+  sellRate: 50, // 무기를 되팔 때 돌려받는 비율
+  itemUses: 3, // 도구 종류마다 하루에
   errandCooldown: 30, // 분
+  errandBonus: 2, // 직급 하나당 의뢰 성공률 %p
+  jobRanks: ['수습', '정식', '선임', '책임', '총괄'],
+  jobEvery: 10, // 이만큼 일할 때마다 승진
+  jobBonus: 10, // 직급 하나당 보수 %
 
   stock: true,
   stockMinutes: 10, // 가격이 바뀌는 간격
   stockFee: 1, // %
   stockMax: 10_000, // 한 종목에 가질 수 있는 주식 수
+  stockNews: 2, // 가격이 바뀔 때마다 소식이 나올 확률 %
   biz: true,
   bizIncome: 100, // %
+  bizHours: 12, // 정산하지 않으면 이만큼까지만 쌓인다
+  bizLevels: 10,
+  bizRefund: 30, // 폐업할 때 투자금에서 돌려받는 %
+  bizStar: 15, // 별점 1점당 매출 %
+  bizEvent: 10, // 정산할 때 좋은 일과 나쁜 일이 각각 생길 확률 %
+
+  estate: true,
+  estateMax: 5, // 한 사람이 가질 수 있는 채수
+  estateSurge: 100, // 물량이 다 팔렸을 때 기준 가격보다 오르는 %
+  estateTax: 5, // 되팔 때 떼는 %
+  estateRent: 100, // %
+  estateHours: 24,
+  estateTrade: true,
 
   huntCooldown: 10, // 분
   huntReward: 100, // %

@@ -6,10 +6,11 @@ import { readFileSync } from 'node:fs';
 import { MAX_AMOUNT } from '../config.js';
 import { settings } from '../settings.js';
 import { characterCard } from '../lib/cards.js';
-import { COLOR, EPHEMERAL, PERM, UserError, embed, escapeMd, josa, money, stamp, suggest } from '../lib/util.js';
+import { COLOR, EPHEMERAL, PERM, UserError, embed, escapeMd, fitRows, josa, money, stamp, suggest } from '../lib/util.js';
 import { photoPath, removePhoto, savePhoto } from './photos.js';
 import * as rp from './service.js';
-import { ITEMS, USES_PER_DAY, buyItem } from '../econ/service.js';
+import { find, list } from '../econ/catalog.js';
+import { buyItem } from '../econ/service.js';
 
 const LORE = JSON.parse(readFileSync(new URL('./lore.json', import.meta.url), 'utf8'));
 const races = rp.RACES.map((name) => ({ name, value: name }));
@@ -165,23 +166,29 @@ const 결투 = {
 
 const 상점 = {
   data: new Slash().setName('상점').setDescription('무기와 도구를 사고팝니다')
-    .addSubcommand((s) => s.setName('목록').setDescription('파는 무기와 도구를 봅니다'))
+    .addSubcommand((s) => s.setName('목록').setDescription('파는 무기와 도구를 봅니다')
+      .addStringOption((o) => o.setName('종류').setDescription('비우면 둘 다').addChoices({ name: '무기', value: '무기' }, { name: '도구', value: '도구' })))
     .addSubcommand((s) => s.setName('구매').setDescription('무기나 도구를 삽니다')
       .addStringOption((o) => o.setName('상품').setDescription('살 무기나 도구').setAutocomplete(true).setRequired(true))
       .addIntegerOption((o) => o.setName('개수').setDescription('도구 개수 (비우면 1)').setMinValue(1).setMaxValue(99)))
-    .addSubcommand((s) => s.setName('판매').setDescription('가진 무기를 반값에 팝니다')
+    .addSubcommand((s) => s.setName('판매').setDescription('가진 무기를 되팝니다')
       .addStringOption((o) => o.setName('무기').setDescription('팔 무기').setAutocomplete(true).setRequired(true))),
   autocomplete(i) {
-    if (i.options.getSubcommand() === '판매') return suggest(i, pick(rp.inventory(...ids(i)).filter((w) => w.price > 1), (w) => money(Math.floor(w.price / 2))));
+    if (i.options.getSubcommand() === '판매') return suggest(i, pick(rp.inventory(...ids(i)).filter((w) => rp.resale(i.guildId, w)), (w) => money(rp.resale(i.guildId, w))));
     // 자동 완성은 25개까지라 도구가 밀려나지 않게 앞에 둔다
-    return suggest(i, [...pick(ITEMS, (x) => money(x.price)), ...pick(rp.weapons(i.guildId), (w) => `공격 ${w.atk}, ${money(w.price)}`)]);
+    return suggest(i, [...pick(list(i.guildId, 'items'), (x) => money(x.price)), ...pick(rp.weapons(i.guildId), (w) => `공격 ${w.atk}, ${money(w.price)}`)]);
   },
   execute(i) {
     const sub = i.options.getSubcommand();
     if (sub === '목록') {
       const rows = rp.weapons(i.guildId).map((w) => `**${w.name}** · 공격 ${w.atk} · ${w.price ? money(w.price) : '무료'}\n${w.descr}`);
-      const tools = ITEMS.map((x) => `**${x.name}** · ${money(x.price)}\n${x.descr}`);
-      return i.reply({ embeds: [embed('무기', rows.join('\n\n')), embed('도구', `${tools.join('\n\n')}\n\n\`/사용\`으로 씁니다. 종류마다 하루 ${USES_PER_DAY}번까지입니다.`)] });
+      const tools = list(i.guildId, 'items').map((x) => `**${x.name}** · ${money(x.price)}\n${x.descr}`);
+      const kind = i.options.getString('종류');
+      const limit = kind ? 3800 : 2700; // 한 답장에 들어가는 글자 수는 모두 합쳐 6000자까지다
+      return i.reply({ embeds: [
+        kind !== '도구' && embed('무기', fitRows(rows, limit)),
+        kind !== '무기' && embed('도구', `${fitRows(tools, limit)}\n\n\`/사용\`으로 씁니다. 종류마다 하루 ${settings(i.guildId).itemUses}번까지입니다.`),
+      ].filter(Boolean) });
     }
     if (sub === '판매') {
       const { weapon, amount, balance } = rp.sell(...ids(i), i.options.getString('무기'));
@@ -189,7 +196,7 @@ const 상점 = {
     }
     const name = i.options.getString('상품');
     const count = i.options.getInteger('개수') ?? 1;
-    if (ITEMS.some((x) => x.name === name)) {
+    if (find(i.guildId, 'items', name)) {
       const { balance } = buyItem(...ids(i), name, count);
       return i.reply({ embeds: [embed(`${name} ${count}개 구매`, `남은 돈 ${money(balance)}\n\`/사용\`으로 쓸 수 있습니다.`, COLOR.ok)] });
     }

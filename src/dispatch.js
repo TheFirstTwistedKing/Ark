@@ -21,6 +21,7 @@ function allowed(i, target) {
   const s = settings(i.guildId);
   const feature = featureOf.get(target);
   if (feature && !s[feature]) throw new UserError('이 서버에서는 꺼져 있는 기능입니다.');
+  if (target.data && s.offCommands.includes(target.data.name)) throw new UserError('이 서버에서는 꺼져 있는 명령어입니다.');
   if (target.rpOnly && s.rpChannel && ![i.channelId, i.channel?.parentId].includes(s.rpChannel)) throw new UserError(`<#${s.rpChannel}>에서만 쓸 수 있습니다.`);
 }
 
