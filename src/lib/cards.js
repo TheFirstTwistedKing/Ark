@@ -249,3 +249,74 @@ export async function stockCard(stock, points) {
   ctx.fillText('지금', R, 684);
   return canvas.encode('png');
 }
+
+/** 은신처 카드: 오른쪽은 평면도다. 지은 시설은 방으로, 남은 칸은 점선으로 그린다. */
+export async function hideoutCard(h) {
+  const [W, H, PW] = [1200, 720, 480];
+  const canvas = createCanvas(W, H);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = PAPER;
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = INK;
+  ctx.fillRect(0, 0, PW, H);
+  const photo = h.photo ? await loadImage(h.photo).catch(() => null) : null;
+  if (photo) {
+    const scale = Math.max(PW / photo.width, H / photo.height);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, PW, H);
+    ctx.clip();
+    ctx.drawImage(photo, (PW - photo.width * scale) / 2, (H - photo.height * scale) * 0.2, photo.width * scale, photo.height * scale);
+    ctx.restore();
+  } else {
+    // 사진이 없으면 불 켜진 문 하나
+    ctx.fillStyle = SIGNAL;
+    ctx.fillRect(PW / 2 - 70, H - 330, 140, 330);
+    ctx.fillStyle = PAPER;
+    ctx.beginPath();
+    ctx.arc(PW / 2 + 44, H - 160, 8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const x = PW + 56;
+  const width = W - x - 56;
+  let size = 88;
+  ctx.fillStyle = INK;
+  do ctx.font = `${size}px ${DISPLAY}`; while (ctx.measureText(h.name).width > width && (size -= 4) > 32);
+  ctx.fillText(fit(ctx, h.name, width), x - 3, 128);
+  ctx.font = `26px ${TEXT}`;
+  ctx.fillStyle = MUTED;
+  ctx.fillText(fit(ctx, h.name === h.kind ? h.info.descr : h.kind, width), x, 176);
+  ctx.fillStyle = INK;
+  (h.bio ? wrap(ctx, h.bio, width, 2) : []).forEach((line, n) => ctx.fillText(line, x, 232 + n * 38));
+
+  const top = h.bio ? 312 : 240;
+  const area = H - 56 - top;
+  const rows = h.slots > 3 ? 2 : 1;
+  const cell = area / rows;
+  for (let n = 0; n < h.slots; n++) {
+    const first = Math.ceil(h.slots / rows);
+    const line = n < first ? 0 : 1;
+    const count = line ? h.slots - first : first;
+    const w = width / count;
+    const [cx, cy] = [x + (line ? n - first : n) * w, top + line * cell];
+    const room = h.rooms[n];
+    ctx.strokeStyle = room ? INK : RULE;
+    ctx.lineWidth = room ? 5 : 3;
+    ctx.setLineDash(room ? [] : [10, 10]);
+    ctx.strokeRect(cx + 5, cy + 5, w - 10, cell - 10);
+    ctx.setLineDash([]);
+    if (!room) continue;
+    // 아래쪽 벽에 문을 낸다
+    ctx.fillStyle = PAPER;
+    ctx.fillRect(cx + 22, cy + cell - 9, 40, 8);
+    let fs = 28;
+    ctx.fillStyle = INK;
+    do ctx.font = `${fs}px ${BOLD}`; while (ctx.measureText(room.name).width > w - 44 && (fs -= 1) > 20);
+    ctx.fillText(fit(ctx, room.name, w - 44), cx + 22, cy + 50);
+    ctx.fillStyle = MUTED;
+    ctx.font = `22px ${TEXT}`;
+    ctx.fillText(`${room.level}단계`, cx + 22, cy + 84);
+  }
+  return canvas.encode('png');
+}

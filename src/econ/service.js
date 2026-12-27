@@ -3,9 +3,9 @@ import { settings } from '../settings.js';
 import { UserError, clamp, dayKey, josa } from '../lib/util.js';
 import * as rp from '../rp/service.js';
 import * as catalog from './catalog.js';
-import { liquidate } from './estate.js';
+import { closeKind, closeRoom } from './hideout.js';
+import { bonus } from './rooms.js';
 
-export { buyEstate, collectRent, estates, info as estateInfo, owned as ownedEstates, ownsAny, sellEstate, tradeEstate } from './estate.js';
 const { list, pick } = catalog;
 const HOUR = 3_600_000;
 const num = (n) => n.toLocaleString('ko-KR');
@@ -48,7 +48,7 @@ export function work(guild, user, now = Date.now(), rng = Math.random) {
   return tx(() => {
     const { job, rank } = employment(guild, user);
     const [low, high] = job?.pay ?? [100, 100];
-    const rate = ((low + rng() * (high - low)) / 100) * (1 + (rank * settings(guild).jobBonus) / 100);
+    const rate = ((low + rng() * (high - low)) / 100) * (1 + (rank * settings(guild).jobBonus) / 100) * (1 + bonus(guild, user, 'work') / 100);
     const result = rp.work(guild, user, now, rng, rate);
     return { ...result, job, promoted: addCareer(guild, user) };
   });
@@ -60,10 +60,11 @@ export function errands(guild, user, now = Date.now(), rng = Math.random) {
   const s = settings(guild);
   rp.checkCooldown(guild, user, 'errand_at', s.errandCooldown, now);
   const { job, rank } = employment(guild, user);
+  const room = bonus(guild, user, 'errand');
   return list(guild, 'errands').map((e) => ({
     label: e.name,
     title: e.titles[Math.floor(rng() * e.titles.length)],
-    chance: Math.max(e.chance, Math.min(e.chance + rank * s.errandBonus + (job?.errand ?? 0), 95)),
+    chance: Math.max(e.chance, Math.min(e.chance + rank * s.errandBonus + (job?.errand ?? 0) + room, 95)),
     pay: Math.round(((s.workMin + s.workMax) / 2) * e.pay),
   }));
 }
@@ -323,7 +324,8 @@ const CLEAN = {
     run('DELETE FROM shops WHERE guild = ? AND kind = ?', guild, name);
     return paid;
   },
-  estates: liquidate,
+  hideouts: closeKind,
+  rooms: closeRoom,
 };
 
 export function removeEntry(guild, kind, name, now = Date.now()) {

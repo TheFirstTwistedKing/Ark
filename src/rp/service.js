@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { all, get, run, tx } from '../db.js';
 import { settings } from '../settings.js';
+import { bonus } from '../econ/rooms.js';
 import { UserError, clamp, dayKey, josa, money, randInt, stamp } from '../lib/util.js';
 
 const WORLD = JSON.parse(readFileSync(new URL('./world.json', import.meta.url), 'utf8'));
@@ -249,10 +250,12 @@ export function hunt(guild, user, now = Date.now(), rng = Math.random) {
     cooldown(guild, user, 'hunt_at', s.huntCooldown, now);
     const boost = wallet(guild, user).hunt_boost;
     if (boost) run('UPDATE wallets SET hunt_boost = 0 WHERE guild = ? AND user = ?', guild, user);
-    const chance = Math.min(huntChance(c.power, place.danger) + boost / 100, 1);
+    const base = huntChance(c.power, place.danger);
+    // 시설만으로는 95%를 넘지 못한다. 도구를 쓴 한 번만 100%까지 오른다
+    const chance = Math.min(Math.max(base, Math.min(base + bonus(guild, user, 'hunt') / 100, 0.95)) + boost / 100, 1);
     const win = rng() < chance;
     const reward = win ? Math.round(place.reward * (0.7 + rng() * 0.6) * (s.huntReward / 100)) : 0;
-    const xp = Math.round((win ? 10 + place.danger : 4) * (s.huntXp / 100));
+    const xp = Math.round((win ? 10 + place.danger : 4) * (s.huntXp / 100) * (1 + bonus(guild, user, 'xp') / 100));
     if (reward) changeBalance(guild, user, reward, `사냥: ${place.name}`);
     run('UPDATE characters SET xp = xp + ? WHERE guild = ? AND user = ?', xp, guild, user);
     return { win, reward, xp, chance, place, foe: foeOf(place), levelUp: levelOf(c.xp + xp) > c.level ? levelOf(c.xp + xp) : 0, character: c };

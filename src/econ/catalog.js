@@ -45,14 +45,16 @@ const pair = (t, label) => {
 };
 
 export const EFFECTS = { work: '일하기 대기', hunt: '사냥 대기', errand: '의뢰 대기', boost: '사냥 성공률', xp: '경험치', none: '없음' };
-const effectFields = [
-  { id: 'effect', label: '효과', hint: `${Object.values(EFFECTS).join(', ')} 중 하나`, max: 10, show: (x) => EFFECTS[x.effect],
+export const ROOM_EFFECTS = { rest: '휴식 횟수', work: '일하기 보수', errand: '의뢰 성공률', hunt: '사냥 성공률', xp: '사냥 경험치', income: '시간당 수입' };
+const ROOM_MAX = { rest: 10, work: 1000, errand: 50, hunt: 50, xp: 1000, income: 10_000_000 };
+const effectFields = (names, hint) => [
+  { id: 'effect', label: '효과', hint: `${Object.values(names).join(', ')} 중 하나`, max: 10, show: (x) => names[x.effect],
     parse(t) {
-      const effect = Object.keys(EFFECTS).find((k) => EFFECTS[k].replace(/\s/g, '') === t.replace(/\s/g, ''));
-      if (!effect) throw new UserError(`효과는 ${Object.values(EFFECTS).join(', ')} 중 하나를 적어 주세요.`);
+      const effect = Object.keys(names).find((k) => names[k].replace(/\s/g, '') === t.replace(/\s/g, ''));
+      if (!effect) throw new UserError(`효과는 ${Object.values(names).join(', ')} 중 하나를 적어 주세요.`);
       return { effect };
     } },
-  { id: 'value', label: '효과 크기', hint: '사냥 성공률(%p)과 경험치에만 쓰입니다. 나머지는 0', max: 10, show: (x) => String(x.value ?? 0), parse: (t) => ({ value: toNumber(t, '효과 크기', 0, 1_000_000) }) },
+  { id: 'value', label: '효과 크기', hint, max: 10, show: (x) => String(x.value ?? 0), parse: (t) => ({ value: toNumber(t, '효과 크기', 0, 1_000_000) }) },
 ];
 
 const pay = ([low, high]) => (low === high ? `보수 ${low}%` : `보수 ${low}~${high}%`);
@@ -88,7 +90,7 @@ export const KINDS = {
   },
   items: {
     label: '도구', max: 20, sort: (a, b) => a.price - b.price, line: (x) => `${money(x.price)}, 효과 ${EFFECTS[x.effect]}${x.value ? ` ${num(x.value)}` : ''}`,
-    fields: [number('price', '가격 (LEVC)', 0, MAX_AMOUNT), ...effectFields, text('descr', '설명')],
+    fields: [number('price', '가격 (LEVC)', 0, MAX_AMOUNT), ...effectFields(EFFECTS, '사냥 성공률(%p)과 경험치에만 쓰입니다. 나머지는 0'), text('descr', '설명')],
     check(x) {
       if (x.effect === 'boost' && (x.value < 1 || x.value > 100)) throw new UserError('사냥 성공률의 효과 크기는 1에서 100까지입니다.');
       if (x.effect === 'xp' && x.value < 1) throw new UserError('경험치의 효과 크기는 1 이상이어야 합니다.');
@@ -103,9 +105,17 @@ export const KINDS = {
     label: '업종', max: 20, sort: (a, b) => a.price - b.price, line: (x) => `개업 ${money(x.price)}, 시간당 ${money(x.rate)}`,
     fields: [number('price', '개업 비용 (LEVC)', 0, MAX_AMOUNT), number('rate', '시간당 매출 (LEVC)', 0, 10_000_000), text('descr', '설명'), news],
   },
-  estates: {
-    label: '부동산', max: 20, sort: (a, b) => a.price - b.price, line: (x) => `기준 ${money(x.price)}, 시간당 ${money(x.rent)}, ${x.units}채`,
-    fields: [number('price', '기준 가격 (LEVC)', 1, MAX_AMOUNT), number('rent', '시간당 임대료 (LEVC)', 0, 10_000_000), number('units', '물량 (채)', 1, 10_000), text('descr', '설명')],
+  hideouts: {
+    label: '은신처', max: 20, sort: (a, b) => a.price - b.price, line: (x) => `${money(x.price)}, 시설 ${x.slots}칸`,
+    fields: [number('price', '가격 (LEVC)', 0, MAX_AMOUNT), number('slots', '시설 칸 수', 1, 8), text('descr', '설명')],
+  },
+  rooms: {
+    label: '시설', max: 20, sort: (a, b) => a.price - b.price, line: (x) => `${money(x.price)}, ${ROOM_EFFECTS[x.effect]} ${num(x.value)}`,
+    fields: [number('price', '1단계 비용 (LEVC, 2단계는 두 배)', 0, MAX_AMOUNT), ...effectFields(ROOM_EFFECTS, '단계마다 더해지는 크기. 휴식은 회, 수입은 LEVC, 나머지는 %'), text('descr', '설명')],
+    check(x) {
+      if (x.value < 1 || x.value > ROOM_MAX[x.effect]) throw new UserError(`${ROOM_EFFECTS[x.effect]}의 효과 크기는 1에서 ${num(ROOM_MAX[x.effect])}까지입니다.`);
+      return x;
+    },
   },
 };
 
@@ -139,7 +149,7 @@ const drop = (guild, kind, name) => (isDefault(kind, name) ? put(guild, kind, na
 // 이름을 바꾸면 유저가 가진 것도 따라간다
 const OWNED = {
   jobs: [['careers', 'job']], errands: [], items: [['bag', 'item'], ['item_uses', 'item']],
-  stocks: [['stocks', 'name'], ['stock_prices', 'name'], ['holdings', 'name']], shops: [['shops', 'kind']], estates: [['estates', 'name']],
+  stocks: [['stocks', 'name'], ['stock_prices', 'name'], ['holdings', 'name']], shops: [['shops', 'kind']], hideouts: [['hideouts', 'kind']], rooms: [['rooms', 'name']],
 };
 
 export function save(guild, kind, original, item) {

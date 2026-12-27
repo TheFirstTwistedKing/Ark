@@ -47,7 +47,7 @@ function view(guildId, cat, note) {
   };
 }
 
-// ── 경제 항목 (직업, 의뢰, 도구, 종목, 업종, 부동산)
+// ── 경제 항목 (직업, 의뢰, 도구, 종목, 업종, 은신처, 시설)
 const catOf = (kind) => Object.keys(CATEGORIES).find((c) => CATEGORIES[c].kinds?.includes(kind));
 const entryLines = (guildId, kind) => `**${catalog.KINDS[kind].label} 목록**\n${catalog.list(guildId, kind).map((x) => `${x.name}: ${catalog.KINDS[kind].line(x)}`).join('\n')}`;
 const entryMenu = (guildId, kind) => row(new StringSelectMenuBuilder().setCustomId(`set:cpick:${kind}`).setPlaceholder(`${catalog.KINDS[kind].label} 수정/삭제`)
@@ -63,7 +63,7 @@ function entryModal(kind, item) {
 const cleaned = ({ users, paid }) => (users ? `\n쓰고 있던 ${users}명을 정리했습니다.${paid ? ` 돌려준 돈 ${money(paid)}` : ''}` : '');
 const AFTER = {
   jobs: '이 직업을 가진 사람은 직업이 없어지고 경력은 남습니다.', errands: '더 이상 나오지 않습니다.', items: '가방에 있던 것은 지금 가격으로 돌려줍니다.',
-  stocks: '가진 주식은 지금 가격으로 모두 팔아 돌려줍니다.', shops: '이 업종의 가게는 문을 닫고 투자금 전액을 돌려줍니다.', estates: '주인에게 지금 시세와 쌓인 임대료를 돌려줍니다.',
+  stocks: '가진 주식은 지금 가격으로 모두 팔아 돌려줍니다.', shops: '이 업종의 가게는 문을 닫고 투자금 전액을 돌려줍니다.', hideouts: '여기 살던 사람에게 집과 시설에 들인 돈을 모두 돌려줍니다.', rooms: '이 시설을 지은 사람에게 들인 돈을 모두 돌려줍니다.',
 };
 
 // ── 세계관

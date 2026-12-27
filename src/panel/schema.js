@@ -5,7 +5,7 @@ const number = (key, label, min, max, unit = '', extra) => ({ key, label, type: 
 const channel = (key, label) => ({ key, label, type: 'channel' });
 const role = (key, label) => ({ key, label, type: 'role' });
 /** /설정에서 하나씩 끌 수 있는 경제 명령어 */
-export const ECON_COMMANDS = ['지갑', '출석', '송금', '부자순위', '직업', '일하기', '의뢰', '상점', '장착', '가방', '사용', '주식', '가게', '부동산'];
+export const ECON_COMMANDS = ['지갑', '출석', '송금', '부자순위', '직업', '일하기', '의뢰', '상점', '장착', '가방', '사용', '주식', '가게', '은신처'];
 const owner = { owner: true }; // 서버 주인만 변경 가능
 
 /** 여기에 한 줄 더하면 /설정 화면에 항목이 생긴다. key는 settings.js의 DEFAULTS와 같아야 한다. */
@@ -51,14 +51,13 @@ export const CATEGORIES = {
     number('bizEvent', '좋은 일과 나쁜 일의 확률 (각각)', 0, 50, '%'),
     number('bizRefund', '폐업 환불 비율', 0, 100, '%'),
   ] },
-  estate: { label: '부동산', kinds: ['estates'], items: [
-    toggle('estate', '부동산 허용'),
-    toggle('estateTrade', '유저끼리 거래 허용'),
-    number('estateMax', '한 사람당 보유 한도', 1, 1000, '채'),
-    number('estateSurge', '다 팔렸을 때 가격 상승', 0, 1000, '%'),
-    number('estateTax', '판매 세금', 0, 100, '%'),
-    number('estateRent', '임대료 배율', 0, 1000, '%'),
-    number('estateHours', '임대료가 쌓이는 시간', 1, 720, '시간'),
+  hideout: { label: '은신처', kinds: ['hideouts', 'rooms'], items: [
+    toggle('hideout', '은신처 허용'),
+    number('hideoutRests', '하루 기본 휴식 횟수', 0, 100, '회'),
+    number('hideoutLevels', '시설 최대 단계', 1, 100, '단계'),
+    number('hideoutRefund', '이사, 철거, 처분 환불 비율', 0, 100, '%'),
+    number('hideoutIncome', '시설 수입 배율', 0, 1000, '%'),
+    number('hideoutHours', '수입이 쌓이는 시간', 1, 720, '시간'),
   ] },
   rp: { label: '롤플레이', items: [
     channel('rpChannel', '롤플레이 전용 채널'),

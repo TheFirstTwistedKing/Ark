@@ -2,11 +2,12 @@ import {
   ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, SlashCommandBuilder as Slash,
 } from 'discord.js';
 import { randomUUID } from 'node:crypto';
-import { MAX_AMOUNT } from '../config.js';
-import { stockCard } from '../lib/cards.js';
+import { hideoutCard, stockCard } from '../lib/cards.js';
 import { COLOR, EPHEMERAL, UserError, embed, escapeMd, fitRows, josa, money, stamp, suggest } from '../lib/util.js';
 import { settings } from '../settings.js';
-import { find, list } from './catalog.js';
+import { photoPath, removePhoto, savePhoto } from '../rp/photos.js';
+import { list } from './catalog.js';
+import * as hide from './hideout.js';
 import * as eco from './service.js';
 
 const ids = (i) => [i.guildId, i.user.id];
@@ -204,70 +205,107 @@ const 가게 = {
   },
 };
 
-const estateOption = (o) => o.setName('부동산').setDescription('부동산').setAutocomplete(true).setRequired(true);
-const trades = new Map();
-const 부동산 = {
-  data: new Slash().setName('부동산').setDescription('집과 상가를 사고팔고 임대료를 받습니다')
-    .addSubcommand((s) => s.setName('목록').setDescription('시세, 임대료, 남은 물량을 봅니다'))
-    .addSubcommand((s) => s.setName('구매').setDescription('지금 시세로 한 채를 삽니다').addStringOption(estateOption))
-    .addSubcommand((s) => s.setName('판매').setDescription('한 채를 되팝니다. 세금을 뗍니다').addStringOption(estateOption))
-    .addSubcommand((s) => s.setName('보유').setDescription('내 부동산과 쌓인 임대료를 봅니다'))
-    .addSubcommand((s) => s.setName('임대료').setDescription('쌓인 임대료를 모두 받습니다'))
-    .addSubcommand((s) => s.setName('거래').setDescription('내 부동산 한 채를 다른 사람에게 팝니다')
-      .addStringOption(estateOption)
-      .addUserOption((o) => o.setName('유저').setDescription('살 사람').setRequired(true))
-      .addIntegerOption((o) => o.setName('금액').setDescription('받을 LEVC (0이면 그냥 줍니다)').setMinValue(0).setMaxValue(MAX_AMOUNT).setRequired(true))),
-  autocomplete: (i) => (i.options.getSubcommand() === '구매'
-    ? complete(i, eco.estates(i.guildId), (e) => (e.left ? `${money(e.now)}, ${e.left}채 남음` : '물량 없음'))
-    : complete(i, eco.ownedEstates(...ids(i)), (e) => `${e.qty}채, 되팔면 ${money(e.net)}`)),
-  execute(i) {
+const roomOption = (o) => o.setName('시설').setDescription('시설').setAutocomplete(true).setRequired(true);
+async function hideoutFiles(h) {
+  const png = await hideoutCard({ ...h, photo: photoPath(h.photo) });
+  const built = h.rooms.map((r) => `${r.name} ${r.level}단계`).join(', ') || '시설 없음';
+  return [new AttachmentBuilder(png, { name: 'hideout.png', description: `${h.name}, ${h.kind}, ${built}`.slice(0, 1000) })];
+}
+const 은신처 = {
+  data: new Slash().setName('은신처').setDescription('나만의 은신처를 마련하고 꾸밉니다')
+    .addSubcommand((s) => s.setName('목록').setDescription('구할 수 있는 은신처를 봅니다'))
+    .addSubcommand((s) => s.setName('마련').setDescription('은신처를 구합니다. 이미 있으면 시설을 가지고 이사합니다')
+      .addStringOption((o) => o.setName('장소').setDescription('은신처').setAutocomplete(true).setRequired(true)))
+    .addSubcommand((s) => s.setName('보기').setDescription('내 은신처나 다른 사람이 공개한 은신처를 봅니다')
+      .addUserOption((o) => o.setName('유저').setDescription('찾아갈 사람 (비우면 나)')))
+    .addSubcommand((s) => s.setName('꾸미기').setDescription('입력한 항목만 바꿉니다')
+      .addStringOption((o) => o.setName('이름').setDescription('은신처 이름').setMaxLength(24))
+      .addStringOption((o) => o.setName('소개').setDescription('어떤 곳인지').setMaxLength(200))
+      .addAttachmentOption((o) => o.setName('사진').setDescription('은신처 사진 (8MB 이하)'))
+      .addBooleanOption((o) => o.setName('공개').setDescription('다른 사람이 볼 수 있게 할까요? (처음에는 숨김)')))
+    .addSubcommand((s) => s.setName('시설').setDescription('지을 수 있는 시설과 효과를 봅니다'))
+    .addSubcommand((s) => s.setName('건설').setDescription('시설을 짓거나 한 단계 올립니다').addStringOption(roomOption))
+    .addSubcommand((s) => s.setName('철거').setDescription('시설을 허물고 비용 일부를 돌려받습니다').addStringOption(roomOption))
+    .addSubcommand((s) => s.setName('휴식').setDescription('쉬고 나면 일하기, 의뢰, 사냥을 바로 다시 할 수 있습니다'))
+    .addSubcommand((s) => s.setName('수입').setDescription('시설에서 쌓인 돈을 받습니다'))
+    .addSubcommand((s) => s.setName('처분').setDescription('은신처를 정리하고 들인 돈 일부를 돌려받습니다')),
+  autocomplete(i) {
     const sub = i.options.getSubcommand();
-    const name = i.options.getString('부동산');
-    const s = settings(i.guildId);
-    const rentLine = (n) => (n ? `\n쌓여 있던 임대료 ${money(n)}도 받았습니다.` : '');
-    if (sub === '목록') {
-      const rows = eco.estates(i.guildId).map((e) => `**${e.name}** ${money(e.now)}\n시간당 임대료 ${money(e.hourly)} · ${e.left ? `${e.left} / ${e.units}채 남음` : '물량 없음'}\n${e.descr}`);
-      return i.reply({ embeds: [embed('부동산', `${fitRows(rows, 3600)}\n\n많이 팔릴수록 비싸집니다. 한 사람이 ${s.estateMax}채까지 가질 수 있고 임대료는 ${s.estateHours}시간치까지 쌓입니다.`)] });
-    }
-    if (sub === '구매') {
-      const r = eco.buyEstate(...ids(i), name);
-      return i.reply({ embeds: [embed(`${name} 구매`, `낸 돈 **${money(r.estate.now)}** · 시간당 임대료 ${money(r.estate.hourly)}${rentLine(r.rent)}\n잔액 ${money(r.balance)}`, COLOR.ok)] });
-    }
-    if (sub === '판매') {
-      const r = eco.sellEstate(...ids(i), name);
-      return i.reply({ embeds: [embed(`${name} 판매`, `시세 ${money(r.estate.gross)} · 세금 ${money(r.estate.tax)}\n받은 돈 **${money(r.estate.net)}**${rentLine(r.rent)}\n잔액 ${money(r.balance)}`, COLOR.ok)] });
-    }
-    if (sub === '보유') {
-      const mine = eco.ownedEstates(...ids(i));
-      if (!mine.length) return i.reply({ embeds: [embed('내 부동산', '가진 부동산이 없습니다.')], flags: EPHEMERAL });
-      const total = mine.reduce((n, e) => n + e.pending, 0);
-      const rows = mine.map((e) => `**${e.name}** ${e.qty}채\n시간당 ${money(e.hourly * e.qty)} · 쌓인 임대료 ${money(e.pending)} · 한 채 되팔면 ${money(e.net)}`);
-      return i.reply({ embeds: [embed('내 부동산', `쌓인 임대료 **${money(total)}**\n\n${fitRows(rows)}`)], flags: EPHEMERAL });
-    }
-    if (sub === '임대료') {
-      const r = eco.collectRent(...ids(i));
-      return i.reply({ embeds: [embed(`+${money(r.total)}`, `${fitRows(r.paid.map((x) => `${x.name} ${money(x.amount)}`), 3600, '\n')}\n잔액 ${money(r.balance)}`)] });
-    }
-    const target = i.options.getUser('유저');
-    const price = i.options.getInteger('금액');
-    if (target.bot || target.id === i.user.id) throw new UserError('다른 유저를 골라 주세요.');
-    if (!s.estate || !s.estateTrade) throw new UserError('이 서버에서는 유저끼리 부동산을 거래할 수 없습니다.');
-    eco.ownsAny(...ids(i), name);
-    const id = randomUUID();
-    trades.set(id, { seller: i.user.id, buyer: target.id, name, price });
-    setTimeout(() => trades.delete(id), 120_000).unref();
-    return i.reply({
-      content: `<@${target.id}>`, allowedMentions: { users: [target.id] },
-      embeds: [embed(`${name} 거래`, `<@${i.user.id}> → <@${target.id}>\n금액 **${money(price)}** · 지금 시세 ${money(eco.estateInfo(i.guildId, find(i.guildId, 'estates', name)).now)}\n${stamp(Date.now() + 120_000)} 만료`)],
-      components: [row(
-        new ButtonBuilder().setCustomId(`estate:yes:${id}`).setLabel('사기').setStyle(ButtonStyle.Success),
-        new ButtonBuilder().setCustomId(`estate:no:${id}`).setLabel('거절').setStyle(ButtonStyle.Secondary),
-      )],
+    if (sub === '마련') return complete(i, list(i.guildId, 'hideouts'), (h) => `${money(h.price)}, 시설 ${h.slots}칸`);
+    const built = hide.hideout(...ids(i)).rooms;
+    if (sub === '철거') return complete(i, built, (r) => `${r.level}단계`);
+    const max = settings(i.guildId).hideoutLevels;
+    return complete(i, list(i.guildId, 'rooms'), (r) => {
+      const level = (built.find((x) => x.name === r.name)?.level ?? 0) + 1;
+      return level > max ? '최고 단계' : `${level}단계, ${money(hide.roomCost(r, level))}`;
     });
+  },
+  async execute(i) {
+    const sub = i.options.getSubcommand();
+    const s = settings(i.guildId);
+    if (!s.hideout) throw new UserError('이 서버에서는 은신처를 쓸 수 없습니다.');
+    const reply = (title, text, color) => i.reply({ embeds: [embed(title, text, color)] });
+    // 숨긴 은신처의 이름과 모습은 주인에게만 보인다
+    const flags = (h) => (h.open ? {} : { flags: EPHEMERAL });
+    switch (sub) {
+      case '목록': return reply('은신처', `${fitRows(list(i.guildId, 'hideouts').map((h) => `**${h.name}** ${money(h.price)} · 시설 ${h.slots}칸\n${h.descr}`), 3600)}\n\n한 사람이 하나씩 가집니다. 이사하면 옛집 값의 ${s.hideoutRefund}%를 돌려받습니다.`);
+      case '시설': return reply('은신처 시설', `${fitRows(list(i.guildId, 'rooms').map((r) => `**${r.name}** ${money(r.price)}부터\n단계마다 ${hide.effectText(r)} · ${r.descr}`), 3600)}\n\n${s.hideoutLevels}단계까지 올릴 수 있습니다. 비용은 1단계 값에 단계 수를 곱합니다.`);
+      case '마련': {
+        const r = hide.moveIn(...ids(i), i.options.getString('장소'));
+        const text = r.from ? `${escapeMd(r.from)}에서 옮겼습니다. 옛집 값 ${money(r.back)}를 돌려받았습니다.` : '`/은신처 꾸미기`로 이름과 사진을 바꾸고 `/은신처 건설`로 시설을 지어 보세요.';
+        await i.deferReply({ flags: EPHEMERAL });
+        return i.editReply({ embeds: [embed(`${r.hideout.kind}에 자리를 잡았습니다`, `${text}\n잔액 ${money(r.balance)}`, COLOR.ok)], files: await hideoutFiles(r.hideout) });
+      }
+      case '보기': {
+        const user = i.options.getUser('유저') ?? i.user;
+        const mine = user.id === i.user.id;
+        const h = mine ? hide.hideout(...ids(i)) : hide.visit(i.guildId, user.id);
+        await i.deferReply(flags(h));
+        const lines = [`<@${user.id}>의 은신처${mine && !h.open ? ' (숨김)' : ''}`];
+        if (mine) lines.push(`오늘 남은 휴식 ${h.rests}회${h.hourly ? ` · 쌓인 수입 ${money(h.pending)}` : ''}`);
+        return i.editReply({ content: lines.join('\n'), allowedMentions: { parse: [] }, files: await hideoutFiles(h) });
+      }
+      case '꾸미기': {
+        const old = hide.hideout(...ids(i));
+        const opt = (n) => i.options.getString(n)?.trim() || null;
+        const [file, open] = [i.options.getAttachment('사진'), i.options.getBoolean('공개')];
+        const patch = { name: opt('이름'), bio: opt('소개'), open: open === null ? null : Number(open) };
+        if (!file && Object.values(patch).every((x) => x === null)) throw new UserError('바꿀 항목을 하나 이상 입력해 주세요.');
+        await i.deferReply(flags(patch.open === null ? old : patch));
+        const h = hide.decorate(...ids(i), { ...patch, photo: await savePhoto(file) });
+        if (file) await removePhoto(old.photo);
+        return i.editReply({ content: `은신처를 꾸몄습니다.${h.open ? '' : ' 지금은 숨겨져 있습니다.'}`, files: await hideoutFiles(h) });
+      }
+      case '건설': {
+        const r = hide.build(...ids(i), i.options.getString('시설'));
+        return reply(`${r.room.name} ${r.level}단계`, `${hide.effectText(r.room, r.level)}\n비용 ${money(r.cost)} · 잔액 ${money(r.balance)}`, COLOR.ok);
+      }
+      case '철거': {
+        const name = i.options.getString('시설');
+        const r = hide.demolish(...ids(i), name);
+        return reply(`${name} 철거`, `돌려받은 돈 ${money(r.back)} · 잔액 ${money(r.balance)}`, COLOR.ink);
+      }
+      case '휴식': {
+        const r = hide.rest(...ids(i));
+        return reply('푹 쉬었습니다', `일하기, 의뢰, 사냥을 바로 다시 할 수 있습니다.\n오늘 남은 휴식 ${r.left}회`);
+      }
+      case '수입': {
+        const r = hide.collect(...ids(i));
+        return reply(`+${money(r.amount)}`, `은신처 수입 · 잔액 ${money(r.balance)}`);
+      }
+      default: {
+        const h = hide.hideout(...ids(i));
+        return i.reply({
+          embeds: [embed('은신처를 처분할까요?', `**${escapeMd(h.name)}**의 시설과 사진이 모두 사라집니다.\n돌려받는 돈 ${money(h.refund + h.pending)} (들인 돈의 ${s.hideoutRefund}%와 쌓인 수입)`, COLOR.danger)],
+          components: [row(new ButtonBuilder().setCustomId('hideclose').setLabel('처분').setStyle(ButtonStyle.Danger))],
+          flags: EPHEMERAL,
+        });
+      }
+    }
   },
 };
 
-export const commands = [직업, 일하기, 의뢰, 가방, 사용, 주식, 가게, 부동산];
+export const commands = [직업, 일하기, 의뢰, 가방, 사용, 주식, 가게, 은신처];
 
 export const buttons = {
   errand(i, id, n) {
@@ -280,15 +318,10 @@ export const buttons = {
     const r = eco.runErrand(...ids(i), errand);
     return i.update({ components: [], embeds: [embed(`${errand.title}: ${r.win ? '성공' : '실패'}`, `${r.win ? `**+${money(errand.pay)}**` : '보수를 받지 못했습니다.'}${r.promoted ? `\n**${josa(r.promoted, '으로')} 승진했습니다.**` : ''}\n잔액 ${money(r.balance)}`, r.win ? COLOR.ok : COLOR.ink)] });
   },
-  estate(i, act, id) {
-    const t = trades.get(id);
-    const done = (title, text, color = COLOR.ink) => i.update({ content: '', components: [], embeds: [embed(title, text, color)] });
-    if (!t) return done('만료된 거래입니다');
-    if (i.user.id !== t.buyer && !(act === 'no' && i.user.id === t.seller)) throw new UserError('거래를 제안받은 사람만 답할 수 있습니다.');
-    if (act === 'no') { trades.delete(id); return done('거래가 취소되었습니다'); }
-    eco.tradeEstate(i.guildId, t.seller, t.buyer, t.name, t.price); // 돈이 모자라면 던지고, 제안은 만료될 때까지 남는다
-    trades.delete(id);
-    return done(`${t.name} 거래 완료`, `<@${t.seller}> → <@${t.buyer}>\n금액 **${money(t.price)}**`, COLOR.ok);
+  async hideclose(i) {
+    const { hideout, amount } = hide.leave(...ids(i));
+    await i.update({ components: [], embeds: [embed('은신처를 떠났습니다', `돌려받은 돈 ${money(amount)}`, COLOR.ink)] });
+    await removePhoto(hideout.photo);
   },
   bizclose(i) {
     const { shop, amount } = eco.closeShop(...ids(i));
