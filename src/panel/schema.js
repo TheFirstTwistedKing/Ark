@@ -4,6 +4,8 @@ const toggle = (key, label, extra) => ({ key, label, type: 'toggle', ...extra })
 const number = (key, label, min, max, unit = '', extra) => ({ key, label, type: 'number', min, max, unit, ...extra });
 const channel = (key, label) => ({ key, label, type: 'channel' });
 const role = (key, label) => ({ key, label, type: 'role' });
+/** /설정에서 하나씩 끌 수 있는 경제 명령어 */
+export const ECON_COMMANDS = ['지갑', '출석', '송금', '부자순위', '직업', '일하기', '의뢰', '상점', '장착', '가방', '사용', '주식', '가게', '부동산'];
 const owner = { owner: true }; // 서버 주인만 변경 가능
 
 /** 여기에 한 줄 더하면 /설정 화면에 항목이 생긴다. key는 settings.js의 DEFAULTS와 같아야 한다. */
@@ -11,24 +13,52 @@ export const CATEGORIES = {
   feature: { label: '기능 켜기/끄기', items: [
     toggle('featRp', '롤플레이와 경제'), toggle('featMusic', '음악'), toggle('featContest', '대회, 투표, 점수'),
   ] },
-  economy: { label: '경제', items: [
+  economy: { label: '경제 기본', items: [
+    { key: 'offCommands', label: '끈 명령어', type: 'commands' },
     number('startBalance', '시작 지원금', 0, MAX_AMOUNT, 'LEVC'),
     number('daily', '출석 보상', 0, 10_000_000, 'LEVC'),
     number('streakBonus', '연속 출석 하루당 추가', 0, 1_000_000, 'LEVC'),
     number('streakCap', '연속 출석 보너스 최대 일수', 0, 365, '일'),
+    toggle('transfer', '송금 허용'),
+  ] },
+  job: { label: '직업, 일, 의뢰', kinds: ['jobs', 'errands'], items: [
     number('workMin', '일하기 최소 보상', 0, 10_000_000, 'LEVC'),
     number('workMax', '일하기 최대 보상', 0, 10_000_000, 'LEVC'),
     number('workCooldown', '일하기 대기 시간', 1, 10_080, '분'),
+    { key: 'jobRanks', label: '직급 이름', type: 'list' },
+    number('jobEvery', '승진에 필요한 횟수', 1, 1000, '회'),
+    number('jobBonus', '직급마다 오르는 보수', 0, 1000, '%'),
     number('errandCooldown', '의뢰 대기 시간', 1, 10_080, '분'),
-    toggle('transfer', '송금 허용'),
+    number('errandBonus', '직급마다 오르는 의뢰 성공률', 0, 50, '%p'),
   ] },
-  market: { label: '주식과 가게', items: [
+  tools: { label: '상점과 도구', kinds: ['items'], items: [
+    number('sellRate', '무기 되팔기 비율', 0, 100, '%'),
+    number('itemUses', '도구 하루 사용 횟수 (종류마다)', 1, 1000, '번'),
+  ] },
+  stock: { label: '주식', kinds: ['stocks'], items: [
     toggle('stock', '주식 허용'),
-    number('stockMinutes', '주식 가격 변동 간격', 1, 1440, '분'),
-    number('stockFee', '주식 매매 수수료', 0, 50, '%'),
+    number('stockMinutes', '가격 변동 간격', 1, 1440, '분'),
+    number('stockFee', '매매 수수료', 0, 50, '%'),
     number('stockMax', '종목당 보유 한도', 1, 1_000_000, '주'),
+    number('stockNews', '소식이 나올 확률', 0, 100, '%'),
+  ] },
+  biz: { label: '가게', kinds: ['shops'], items: [
     toggle('biz', '가게 허용'),
-    number('bizIncome', '가게 매출 배율', 0, 1000, '%'),
+    number('bizIncome', '매출 배율', 0, 1000, '%'),
+    number('bizHours', '매출이 쌓이는 시간', 1, 720, '시간'),
+    number('bizLevels', '최대 규모', 1, 100, '단계'),
+    number('bizStar', '별점 1점당 매출 변화', 0, 40, '%'),
+    number('bizEvent', '좋은 일과 나쁜 일의 확률 (각각)', 0, 50, '%'),
+    number('bizRefund', '폐업 환불 비율', 0, 100, '%'),
+  ] },
+  estate: { label: '부동산', kinds: ['estates'], items: [
+    toggle('estate', '부동산 허용'),
+    toggle('estateTrade', '유저끼리 거래 허용'),
+    number('estateMax', '한 사람당 보유 한도', 1, 1000, '채'),
+    number('estateSurge', '다 팔렸을 때 가격 상승', 0, 1000, '%'),
+    number('estateTax', '판매 세금', 0, 100, '%'),
+    number('estateRent', '임대료 배율', 0, 1000, '%'),
+    number('estateHours', '임대료가 쌓이는 시간', 1, 720, '시간'),
   ] },
   rp: { label: '롤플레이', items: [
     channel('rpChannel', '롤플레이 전용 채널'),
@@ -89,3 +119,10 @@ export function parseNumber(item, text) {
 
 /** 항목끼리 모순되는 조합을 막는다. 문제가 없으면 null. */
 export const conflict = (s) => (s.workMin > s.workMax ? '일하기 최소 보상은 최대 보상보다 클 수 없습니다.' : null);
+
+/** 쉼표로 나눈 직급 이름 */
+export function parseList(item, text) {
+  const value = text.split(',').map((x) => x.trim()).filter(Boolean);
+  if (!value.length || value.length > 10 || value.some((x) => x.length > 12)) return { error: `${item.label}: 12자 이하의 이름을 쉼표로 나눠 1개에서 10개까지 적어 주세요.` };
+  return { value };
+}

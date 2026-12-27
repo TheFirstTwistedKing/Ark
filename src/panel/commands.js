@@ -4,10 +4,12 @@ import {
 } from 'discord.js';
 import { MAX_AMOUNT } from '../config.js';
 import { DEFAULTS, saveSettings, settings } from '../settings.js';
-import { COLOR, EPHEMERAL, PERM, UserError, embed, josa, need } from '../lib/util.js';
+import { COLOR, EPHEMERAL, PERM, UserError, embed, josa, money, need } from '../lib/util.js';
 import * as rp from '../rp/service.js';
+import * as catalog from '../econ/catalog.js';
+import { removeEntry, resetEntries } from '../econ/service.js';
 import { report } from '../security/guard.js';
-import { CATEGORIES, ITEMS, conflict, parseNumber } from './schema.js';
+import { CATEGORIES, ECON_COMMANDS, ITEMS, conflict, parseList, parseNumber } from './schema.js';
 
 const row = (...c) => new ActionRowBuilder().addComponents(c);
 const button = (id, label, style = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
@@ -18,6 +20,8 @@ function show(item, value) {
     case 'number': return `${value.toLocaleString('ko-KR')}${item.unit === 'LEVC' ? ' ' : ''}${item.unit}`;
     case 'channel': return value ? `<#${value}>` : '지정 안 함';
     case 'role': return value ? `<@&${value}>` : '지정 안 함';
+    case 'list': return value.join(', ');
+    case 'commands': return value.map((x) => `/${x}`).join(' ') || '없음';
     default: return value.slice(0, 20).map((id) => `<@${id}>`).join(' ') || '없음';
   }
 }
@@ -28,19 +32,39 @@ const categoryMenu = (current) => row(new StringSelectMenuBuilder().setCustomId(
 function view(guildId, cat, note) {
   if (CATEGORIES[cat].world) return worldView(guildId, note);
   const s = settings(guildId);
-  const { label, items } = CATEGORIES[cat];
+  const { label, items, kinds = [] } = CATEGORIES[cat];
   const lines = items.map((x) => `${x.label}: **${show(x, s[x.key])}**${x.owner ? ' (서버 주인 전용)' : ''}`);
-  const plain = (x) => (['toggle', 'number'].includes(x.type) ? `지금 ${show(x, s[x.key])}` : '눌러서 고르기');
+  const plain = (x) => (['toggle', 'number', 'list', 'commands'].includes(x.type) ? `지금 ${show(x, s[x.key])}`.slice(0, 60) : '눌러서 고르기');
   return {
-    embeds: [embed(`설정: ${label}`, [note, lines.join('\n')].filter(Boolean).join('\n\n'))],
+    embeds: [embed(`설정: ${label}`, [note, lines.join('\n'), ...kinds.map((k) => entryLines(guildId, k))].filter(Boolean).join('\n\n'))],
     components: [
       categoryMenu(cat),
       row(new StringSelectMenuBuilder().setCustomId('set:item').setPlaceholder('바꿀 항목')
         .addOptions(items.map((x) => ({ label: x.label, value: x.key, description: x.type === 'toggle' ? `${plain(x)}, 누르면 반대로 바뀝니다` : plain(x) })))),
-      row(button(`set:reset:${cat}`, '이 분야 기본값으로')),
+      ...kinds.map((k) => entryMenu(guildId, k)),
+      row(...kinds.map((k) => button(`set:cadd:${k}`, `${catalog.KINDS[k].label} 추가`, ButtonStyle.Primary)), button(`set:reset:${cat}`, kinds.length ? '수치만 기본값으로' : '이 분야 기본값으로'), ...kinds.map((k) => button(`set:creset:${k}`, `${catalog.KINDS[k].label} 목록 초기화`))),
     ],
   };
 }
+
+// ── 경제 항목 (직업, 의뢰, 도구, 종목, 업종, 부동산)
+const catOf = (kind) => Object.keys(CATEGORIES).find((c) => CATEGORIES[c].kinds?.includes(kind));
+const entryLines = (guildId, kind) => `**${catalog.KINDS[kind].label} 목록**\n${catalog.list(guildId, kind).map((x) => `${x.name}: ${catalog.KINDS[kind].line(x)}`).join('\n')}`;
+const entryMenu = (guildId, kind) => row(new StringSelectMenuBuilder().setCustomId(`set:cpick:${kind}`).setPlaceholder(`${catalog.KINDS[kind].label} 수정/삭제`)
+  .addOptions(catalog.list(guildId, kind).map((x) => ({ label: x.name, value: x.name, description: catalog.KINDS[kind].line(x).slice(0, 100) }))));
+
+function entryModal(kind, item) {
+  const { label, fields, nameMax = 24 } = catalog.KINDS[kind];
+  return new ModalBuilder().setCustomId(`set:csave:${kind}:${item?.name ?? ''}`).setTitle(item ? `${item.name} 수정` : `${label} 추가`).addLabelComponents(
+    field('name', '이름', item?.name, { max: nameMax }),
+    ...fields.map((f) => field(f.id, f.label, item && f.show(item), { max: f.max, description: f.hint, long: f.long })),
+  );
+}
+const cleaned = ({ users, paid }) => (users ? `\n쓰고 있던 ${users}명을 정리했습니다.${paid ? ` 돌려준 돈 ${money(paid)}` : ''}` : '');
+const AFTER = {
+  jobs: '이 직업을 가진 사람은 직업이 없어지고 경력은 남습니다.', errands: '더 이상 나오지 않습니다.', items: '가방에 있던 것은 지금 가격으로 돌려줍니다.',
+  stocks: '가진 주식은 지금 가격으로 모두 팔아 돌려줍니다.', shops: '이 업종의 가게는 문을 닫고 투자금 전액을 돌려줍니다.', estates: '주인에게 지금 시세와 쌓인 임대료를 돌려줍니다.',
+};
 
 // ── 세계관
 const KIND = {
@@ -63,8 +87,8 @@ function worldView(guildId, note) {
   };
 }
 
-const field = (id, label, value, { max = 12, description } = {}) => {
-  const input = new TextInputBuilder().setCustomId(id).setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(max);
+const field = (id, label, value, { max = 12, description, long } = {}) => {
+  const input = new TextInputBuilder().setCustomId(id).setStyle(long ? TextInputStyle.Paragraph : TextInputStyle.Short).setRequired(true).setMaxLength(max);
   if (value != null && value !== '') input.setValue(String(value));
   const wrapped = new LabelBuilder().setLabel(label).setTextInputComponent(input);
   return description ? wrapped.setDescription(description) : wrapped;
@@ -124,20 +148,27 @@ const actions = {
       return i.showModal(new ModalBuilder().setCustomId(`set:num:${item.key}`).setTitle(item.label.slice(0, 45)).addLabelComponents(
         field('value', `새 값${item.unit ? ` (${item.unit})` : ''}`, value, { description: `${item.min.toLocaleString('ko-KR')}에서 ${item.max.toLocaleString('ko-KR')}` })));
     }
+    if (item.type === 'list') {
+      return i.showModal(new ModalBuilder().setCustomId(`set:num:${item.key}`).setTitle(item.label).addLabelComponents(
+        field('value', '낮은 직급부터 쉼표로 나눠 적기', value.join(', '), { max: 140, description: '12자 이하로 1개에서 10개까지' })));
+    }
     const id = `set:choose:${item.key}`;
-    const menu = item.type === 'channel'
+    const menu = item.type === 'commands'
+      ? new StringSelectMenuBuilder().setCustomId(id).setMinValues(0).setMaxValues(ECON_COMMANDS.length).setPlaceholder('끌 명령어')
+        .addOptions(ECON_COMMANDS.map((x) => ({ label: `/${x}`, value: x, default: value.includes(x) })))
+      : item.type === 'channel'
       ? new ChannelSelectMenuBuilder().setCustomId(id).setChannelTypes(ChannelType.GuildText).setDefaultChannels(value ? [value] : [])
       : item.type === 'role'
         ? new RoleSelectMenuBuilder().setCustomId(id).setDefaultRoles(value ? [value] : [])
         : new UserSelectMenuBuilder().setCustomId(id).setMaxValues(25).setDefaultUsers(value.slice(0, 25));
     return i.update({
-      embeds: [embed(`설정: ${item.label}`, item.type === 'users' ? '자동 보안에서 제외할 유저와 봇을 모두 고르세요. 고른 사람만 남습니다.' : `지금: ${show(item, value)}`)],
+      embeds: [embed(`설정: ${item.label}`, item.type === 'commands' ? '이 서버에서 쓰지 못하게 할 명령어를 모두 고르세요. 고르지 않은 명령어는 켜집니다.' : item.type === 'users' ? '자동 보안에서 제외할 유저와 봇을 모두 고르세요. 고른 사람만 남습니다.' : `지금: ${show(item, value)}`)],
       components: [row(menu), row(button(`set:clear:${item.key}`, '비우기'), button(`set:back:${item.cat}`, '돌아가기'))],
     });
   },
   num(i, key) {
     const item = find(key);
-    const { value, error } = parseNumber(item, i.fields.getTextInputValue('value'));
+    const { value, error } = (item.type === 'list' ? parseList : parseNumber)(item, i.fields.getTextInputValue('value'));
     if (error) throw new UserError(error);
     return apply(i, item, value);
   },
@@ -147,11 +178,11 @@ const actions = {
       const channel = i.guild.channels.cache.get(i.values[0]);
       if (!channel?.permissionsFor(i.guild.members.me).has([PERM.ViewChannel, PERM.SendMessages, PERM.EmbedLinks])) throw new UserError('봇이 그 채널에 글을 쓸 수 없습니다. 채널 권한을 먼저 확인해 주세요.');
     }
-    return apply(i, item, item.type === 'users' ? [...i.values] : i.values[0]);
+    return apply(i, item, ['users', 'commands'].includes(item.type) ? [...i.values] : i.values[0]);
   },
   clear(i, key) {
     const item = find(key);
-    return apply(i, item, item.type === 'users' ? [] : null);
+    return apply(i, item, ['users', 'commands'].includes(item.type) ? [] : null);
   },
   reset: (i, cat) => i.update({
     embeds: [embed(`${CATEGORIES[cat].label} 설정을 기본값으로 되돌릴까요?`, `항목 ${CATEGORIES[cat].items.length}개가 모두 처음 값으로 바뀝니다.`, COLOR.danger)],
@@ -171,6 +202,41 @@ const actions = {
   loreok(i) {
     const { added, removed, kept } = rp.importWorld(i.guildId);
     return i.update(view(i.guildId, 'world', `추가 ${added}개, 삭제 ${removed}개${kept.length ? `\n사용 중이라 남긴 항목: ${kept.join(', ')}` : ''}`));
+  },
+  cadd: (i, kind) => i.showModal(entryModal(kind)),
+  cpick(i, kind) {
+    const item = catalog.pick(i.guildId, kind, i.values[0]);
+    const text = catalog.KINDS[kind].fields.map((f) => `**${f.label}**\n${f.show(item)}`).join('\n');
+    return i.update({
+      embeds: [embed(item.name, text)],
+      components: [row(button(`set:cedit:${kind}:${item.name}`, '수정', ButtonStyle.Primary), button(`set:cdel:${kind}:${item.name}`, '삭제', ButtonStyle.Danger), button(`set:back:${catOf(kind)}`, '돌아가기'))],
+    });
+  },
+  cedit: (i, kind, name) => i.showModal(entryModal(kind, catalog.pick(i.guildId, kind, name))),
+  async csave(i, kind, original) {
+    const item = catalog.parse(kind, (id) => i.fields.getTextInputValue(id));
+    if (kind === 'items' && rp.weapons(i.guildId).some((w) => w.name === item.name)) throw new UserError('같은 이름의 무기가 있습니다.');
+    catalog.save(i.guildId, kind, original, item);
+    await i.update(view(i.guildId, catOf(kind), `**${item.name}** 저장`));
+    await report(i.guild, '경제 항목 변경', `${catalog.KINDS[kind].label} ${original || '추가'} → ${item.name}: ${catalog.KINDS[kind].line(item)}\n담당: <@${i.user.id}>`);
+  },
+  cdel: (i, kind, name) => i.update({
+    embeds: [embed(`${name} 삭제`, `삭제할까요? ${AFTER[kind]}`, COLOR.danger)],
+    components: [row(button(`set:cdelok:${kind}:${name}`, '삭제', ButtonStyle.Danger), button(`set:back:${catOf(kind)}`, '돌아가기'))],
+  }),
+  async cdelok(i, kind, name) {
+    const text = `**${name}** 삭제${cleaned(removeEntry(i.guildId, kind, name))}`;
+    await i.update(view(i.guildId, catOf(kind), text));
+    await report(i.guild, '경제 항목 삭제', `${text}\n담당: <@${i.user.id}>`);
+  },
+  creset: (i, kind) => i.update({
+    embeds: [embed(`${catalog.KINDS[kind].label} 목록을 처음으로 되돌릴까요?`, `수정한 항목은 처음 값으로 돌아가고 지운 기본 항목은 다시 생깁니다.\n직접 추가했거나 이름을 바꾼 항목은 삭제됩니다. ${AFTER[kind]}`, COLOR.danger)],
+    components: [row(button(`set:cresetok:${kind}`, '목록 초기화', ButtonStyle.Danger), button(`set:back:${catOf(kind)}`, '돌아가기'))],
+  }),
+  async cresetok(i, kind) {
+    const text = `${catalog.KINDS[kind].label} 목록을 처음으로 되돌렸습니다.${cleaned(resetEntries(i.guildId, kind))}`;
+    await i.update(view(i.guildId, catOf(kind), text));
+    await report(i.guild, '경제 항목 초기화', `${text}\n담당: <@${i.user.id}>`);
   },
   add: (i, kind) => i.showModal(worldModal(kind)),
   pick(i, kind) {

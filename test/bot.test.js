@@ -9,6 +9,8 @@ process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'ark-'));
 const rp = await import('../src/rp/service.js');
 const cup = await import('../src/contest/service.js');
 const eco = await import('../src/econ/service.js');
+const catalog = await import('../src/econ/catalog.js');
+const { saveSettings } = await import('../src/settings.js');
 const { Window, hasInvite, penalty } = await import('../src/security/rules.js');
 const { Queue } = await import('../src/music/queue.js');
 const { openStream, toTarget } = await import('../src/music/source.js');
@@ -446,7 +448,7 @@ test('주식: 매매가 장부와 맞고, 실패한 거래는 아무것도 바�
 });
 
 test('주가는 범위 안에 머문다', () => {
-  for (const s of eco.STOCKS) {
+  for (const s of catalog.list('range', 'stocks')) {
     let p = s.base;
     for (let n = 0; n < 20_000; n++) {
       p = eco.nextPrice(s, p).price;
@@ -516,4 +518,172 @@ test('명령 흐름: 직업, 의뢰, 상점, 주식, 가게', async () => {
   assert.match(text(await go('주식', '시세', {}, o)), /주식을 쓸 수/);
   assert.match(text(await go('가게', '순위', {}, o)), /가게를 쓸 수/);
   await press('stock'); await press('biz');
+});
+
+test('부동산: 시세, 한도, 임대료, 세금, 거래', () => {
+  const g = 'land';
+  const H = 3600_000;
+  const name = '스텔마레 해안 저택'; // 60,000, 시간당 185, 6채
+  const now = 1e12;
+  assert.throws(() => eco.buyEstate(g, 'a', name, now), /잔액/);
+  assert.deepEqual(eco.ownedEstates(g, 'a', now), []);
+  for (const u of ['a', 'b']) rp.changeBalance(g, u, 999_000, 't');
+  assert.deepEqual([1, 2].map(() => eco.buyEstate(g, 'a', name, now).estate.now), [60_000, 70_000]);
+  const r = eco.sellEstate(g, 'a', name, now);
+  assert.equal(r.estate.gross, 70_000);
+  assert.equal(r.balance, 1_000_000 - 130_000 + 66_500);
+  assert.equal(eco.collectRent(g, 'a', now + 100 * H).total, 185 * 24);
+  assert.throws(() => eco.collectRent(g, 'a', now + 100 * H), /받을 임대료/);
+  eco.tradeEstate(g, 'a', 'b', name, 5_000, now + 101 * H);
+  assert.deepEqual([eco.ownedEstates(g, 'a').length, eco.ownedEstates(g, 'b')[0].qty], [0, 1]);
+  assert.equal(rp.wallet(g, 'a').balance, 936_500 + 185 * 24 + 185 + 5_000);
+  assert.throws(() => eco.tradeEstate(g, 'a', 'b', name, 1), /가지고 있지 않/);
+  assert.throws(() => eco.tradeEstate(g, 'b', 'c', name, 5_000, now + 101 * H), /잔액/);
+  assert.equal(eco.ownedEstates(g, 'b')[0].qty, 1);
+  for (let n = 0; n < 4; n++) eco.buyEstate(g, 'b', name, now);
+  assert.throws(() => eco.buyEstate(g, 'b', name, now), /5채까지/);
+  eco.buyEstate(g, 'a', name, now);
+  assert.throws(() => eco.buyEstate(g, 'a', name, now), /남은 물량/);
+});
+
+test('부동산: 혼자서든 둘이서든 사고팔기만 해서는 돈이 늘지 않는다', () => {
+  const g = 'pump';
+  saveSettings(g, { estateTax: 0, estateMax: 100 });
+  for (const u of ['a', 'b']) rp.changeBalance(g, u, 9_999_000, 't');
+  const names = catalog.list(g, 'estates').map((e) => e.name);
+  for (let n = 0; n < 2000; n++) {
+    const [u, name] = [Math.random() < 0.5 ? 'a' : 'b', names[Math.floor(Math.random() * names.length)]];
+    try { (Math.random() < 0.55 ? eco.buyEstate : eco.sellEstate)(g, u, name, 1e12); } catch (e) { assert.match(e.message, /물량|가지고|잔액/); }
+  }
+  for (const u of ['a', 'b']) for (const e of eco.ownedEstates(g, u, 1e12)) for (let k = 0; k < e.qty; k++) eco.sellEstate(g, u, e.name, 1e12);
+  assert.equal(sum(g), 20_000_000);
+});
+
+test('경제 항목: 이름을 바꾸면 가진 것이 따라가고, 지우면 돌려주고, 초기화하면 돌아온다', () => {
+  const g = 'cat';
+  const now = 1e12;
+  rp.changeBalance(g, 'a', 999_000, 't');
+  const rename = (kind, from, to) => catalog.save(g, kind, from, { ...catalog.pick(g, kind, from), name: to });
+  eco.chooseJob(g, 'a', '전령'); rename('jobs', '전령', '집배원');
+  assert.equal(eco.employment(g, 'a').job.name, '집배원');
+  eco.buyItem(g, 'a', '에그 워터', 2); rename('items', '에그 워터', '물');
+  assert.equal(eco.bag(g, 'a')[0].name, '물');
+  eco.buyStock(g, 'a', '마그마 워크', 5, now); rename('stocks', '마그마 워크', '새 회사');
+  assert.equal(eco.portfolio(g, 'a', now)[0].qty, 5);
+  eco.openShop(g, 'a', '식당', '달빛', now); rename('shops', '식당', '포차');
+  assert.equal(eco.shop(g, 'a', now).info.name, '포차');
+  eco.buyEstate(g, 'a', '천공월아 제3 주거지', now); rename('estates', '천공월아 제3 주거지', '오두막');
+  assert.equal(eco.ownedEstates(g, 'a', now)[0].name, '오두막');
+  assert.throws(() => rename('jobs', '광부', '용병'), /같은 이름/);
+
+  const gain = (fn) => { const b = rp.wallet(g, 'a').balance; fn(); return rp.wallet(g, 'a').balance - b; };
+  assert.equal(gain(() => eco.removeEntry(g, 'items', '물', now)), 800);
+  const price = eco.market(g, now).find((x) => x.name === '새 회사').price;
+  assert.equal(gain(() => eco.removeEntry(g, 'stocks', '새 회사', now)), price * 5);
+  assert.equal(gain(() => eco.removeEntry(g, 'shops', '포차', now)), 5000);
+  assert.equal(gain(() => eco.resetEntries(g, 'estates', now)), 5000);
+  eco.removeEntry(g, 'jobs', '집배원', now);
+  assert.equal(eco.employment(g, 'a').job, null);
+  assert.throws(() => eco.shop(g, 'a'), /가게가 없/);
+  for (const e of catalog.list(g, 'errands').slice(1)) eco.removeEntry(g, 'errands', e.name);
+  assert.throws(() => eco.removeEntry(g, 'errands', catalog.list(g, 'errands')[0].name), /최소 한 개/);
+  for (const kind of Object.keys(catalog.KINDS)) {
+    eco.resetEntries(g, kind, now);
+    assert.deepEqual(catalog.list(g, kind), catalog.list('untouched', kind), kind);
+  }
+});
+
+test('설정 화면: 경제 항목을 모두 추가, 수정, 삭제할 수 있다', async () => {
+  const press = (button, extra) => go(null, null, {}, { admin: true, user: 'boss', button, ...extra });
+  const samples = {
+    jobs: { name: '화가', pay: '80~120', career: '3, 5', descr: '그린다', line: '한 점 그렸습니다.' },
+    errands: { name: '극악', chance: '5', pay: '20.5', titles: '하나\n둘' },
+    items: { name: '부적', price: '1,000', effect: '사냥성공률', value: '30', descr: '행운' },
+    stocks: { name: '우리 회사', base: '300', sigma: '2.5', descr: '설명', news: '좋음\n나쁨' },
+    shops: { name: '카페', price: '700', rate: '9', descr: '커피', news: '좋음\n나쁨' },
+    estates: { name: '집:하나', price: '100', rent: '1', units: '2', descr: '설명' },
+  };
+  assert.deepEqual(Object.keys(samples).sort(), Object.keys(catalog.KINDS).sort());
+  for (const [kind, fields] of Object.entries(samples)) {
+    // 고치지 않고 저장하면 그대로여야 한다
+    for (const x of catalog.list('G', kind)) assert.deepEqual({ value: 0, ...x }, { value: 0, ...catalog.parse(kind, (id) => (id === 'name' ? x.name : catalog.KINDS[kind].fields.find((f) => f.id === id).show(x))) });
+    assert.equal((await press(`set:cadd:${kind}`)).kind, 'modal');
+    assert.match(text(await press(`set:csave:${kind}:`, { fields })), /저장/, kind);
+    assert.match(text(await press(`set:csave:${kind}:`, { fields })), /같은 이름|5개까지|저장/);
+    assert.notEqual(title(await press(`set:cpick:${kind}`, { values: [fields.name] })), '안내');
+    assert.equal((await press(`set:cedit:${kind}:${fields.name}`)).kind, 'modal');
+    assert.match(text(await press(`set:csave:${kind}:${fields.name}`, { fields: { ...fields, name: '새 이름' } })), /저장/);
+    assert.match(text(await press(`set:cdel:${kind}:새 이름`)), /삭제할까요/);
+    assert.match(text(await press(`set:cdelok:${kind}:새 이름`)), /삭제/);
+    assert.match(title(await press(`set:creset:${kind}`)), /되돌릴까요/);
+    assert.match(text(await press(`set:cresetok:${kind}`)), /되돌렸/);
+    assert.deepEqual(catalog.list('G', kind), catalog.list('untouched', kind));
+  }
+  const bad = async (kind, patch, re) => assert.match(text(await press(`set:csave:${kind}:`, { fields: { ...samples[kind], ...patch } })), re);
+  await bad('jobs', { pay: '200~100' }, /작은 값/);
+  await bad('jobs', { pay: '-5' }, /정수/);
+  await bad('items', { effect: '폭발' }, /효과는/);
+  await bad('items', { value: '500' }, /1에서 100/);
+  await bad('items', { name: '흑철 장검' }, /무기가 있/);
+  await bad('stocks', { sigma: '2.55' }, /소수점/);
+  await bad('stocks', { news: '한 줄' }, /두 줄/);
+  await bad('estates', { units: '0' }, /물량/);
+  assert.match(text(await go(null, null, {}, { button: 'set:cdelok:jobs:광부' })), /권한/);
+});
+
+test('설정 화면: 명령어 끄기와 직급 이름', async () => {
+  const press = (button, extra) => go(null, null, {}, { admin: true, user: 'boss', button, ...extra });
+  await press('set:choose:offCommands', { values: ['지갑', '부동산'] });
+  assert.match(text(await go('지갑')), /꺼져/);
+  assert.match(text(await go('부동산', '목록')), /꺼져/);
+  assert.notEqual(title(await go('출석', null, {}, { user: 'zz' })), '안내');
+  await press('set:choose:offCommands', { values: [] });
+  await press('set:num:jobRanks', { fields: { value: '새싹, 나무' } });
+  assert.deepEqual(settings('G').jobRanks, ['새싹', '나무']);
+  assert.match(text(await press('set:num:jobRanks', { fields: { value: ' , ' } })), /쉼표/);
+  await press('set:resetok:job');
+  assert.deepEqual(settings('G'), DEFAULTS);
+  const { ECON_COMMANDS } = await import('../src/panel/schema.js');
+  const names = commandJson().map((c) => c.name);
+  for (const n of ECON_COMMANDS) assert.ok(names.includes(n), n);
+});
+
+test('명령 흐름: 부동산', async () => {
+  await go('경제관리', null, { 작업: '지급', 유저: { id: 'land' }, 금액: 50_000 }, { admin: true });
+  const o = { user: 'land' };
+  const name = '천공월아 제3 주거지';
+  assert.match(text(await go('부동산', '목록', {}, o)), /40 \/ 40채/);
+  assert.match(title(await go('부동산', '구매', { 부동산: name }, o)), /구매/);
+  assert.match(text(await go('부동산', '보유', {}, o)), /1채/);
+  assert.match(text(await go('부동산', '임대료', {}, o)), /받을 임대료/);
+  const offer = await go('부동산', '거래', { 부동산: name, 유저: { id: 'u2' }, 금액: 0 }, o);
+  const button = offer.payload.components[0].components[0].data.custom_id;
+  assert.match(text(await go(null, null, {}, { button })), /제안받은 사람만/);
+  assert.match(title(await go(null, null, {}, { button, user: 'u2' })), /거래 완료/);
+  assert.match(title(await go(null, null, {}, { button, user: 'u2' })), /만료/);
+  assert.match(title(await go('부동산', '판매', { 부동산: name }, { user: 'u2' })), /판매/);
+});
+
+test('모든 목록이 가득 차도 답장이 디스코드 글자 수를 넘지 않는다', async () => {
+  const long = (n, len) => `${n}`.padEnd(len, '가');
+  const { stocks, shops } = { stocks: { base: 1e6, sigma: 0.2 }, shops: { price: 1e9, rate: 1e7 } };
+  const common = { descr: long('', 100), up: long('', 100), down: long('', 100) };
+  const full = {
+    jobs: { ...common, pay: [9999, 10000], career: 99999, errand: 100, line: long('', 150) }, items: { ...common, price: 1e9, effect: 'xp', value: 1e6 },
+    stocks: { ...common, ...stocks }, shops: { ...common, ...shops }, estates: { ...common, price: 1e9, rent: 1e7, units: 1e4 },
+  };
+  for (const [kind, x] of Object.entries(full)) for (let n = 0; catalog.list('G', kind).length < 20; n++) catalog.save('G', kind, null, { ...x, name: long(n, 24) });
+  for (let n = 0; n < 11; n++) rp.saveWeapon('G', { name: long(n, 24), atk: 1000, price: 1e9, starter: false, descr: long('', 150) });
+  const size = (c) => c.payload.embeds.reduce((sum, e) => { const j = e.toJSON(); return sum + j.title.length + (j.description?.length ?? 0) + (j.fields ?? []).reduce((a, f) => a + f.name.length + f.value.length, 0); }, 0);
+  for (const [n, s, o] of [['상점', '목록'], ['상점', '목록', { 종류: '무기' }], ['직업', '목록'], ['주식', '시세'], ['가게', '업종'], ['부동산', '목록']]) {
+    const r = await go(n, s, o);
+    assert.notEqual(title(r), '안내');
+    assert.ok(size(r) <= 6000, `${n} ${size(r)}`);
+    for (const e of r.payload.embeds) assert.ok(e.data.description.length < 4096, `${n} 잘림`);
+  }
+  for (const cat of Object.keys(CATEGORIES)) {
+    const r = await go(null, null, {}, { admin: true, user: 'boss', button: 'set:cat', values: [cat] });
+    assert.ok(size(r) < 4000, `${cat} ${size(r)}`);
+  }
+  for (const kind of Object.keys(full)) eco.resetEntries('G', kind);
 });

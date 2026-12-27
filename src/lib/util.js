@@ -15,6 +15,13 @@ export const embed = (title, description, color = COLOR.main) => {
   return description ? e.setDescription(description.slice(0, 4096)) : e;
 };
 
+/** 디스코드 글자 수 한도에 맞춰 줄을 통째로 덜어 낸다. */
+export function fitRows(rows, limit = 3800, gap = '\n\n') {
+  let used = 0;
+  const kept = rows.filter((r) => (used += r.length + gap.length) <= limit);
+  return kept.join(gap) + (kept.length < rows.length ? `${gap}외 ${rows.length - kept.length}개` : '');
+}
+
 export const dayKey = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE }).format(ms);
 export const randInt = (min, max, rng = Math.random) => Math.floor(rng() * (max - min + 1)) + min;
 export const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));

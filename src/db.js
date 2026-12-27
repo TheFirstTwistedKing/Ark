@@ -65,6 +65,10 @@ CREATE TABLE IF NOT EXISTS shops (
   guild TEXT, user TEXT, kind TEXT, name TEXT, level INTEGER, at INTEGER, spent INTEGER, PRIMARY KEY (guild, user));
 CREATE TABLE IF NOT EXISTS reviews (
   guild TEXT, owner TEXT, user TEXT, stars REAL, PRIMARY KEY (guild, owner, user));
+CREATE TABLE IF NOT EXISTS estates (
+  guild TEXT, user TEXT, name TEXT, qty INTEGER NOT NULL CHECK (qty > 0), at INTEGER, PRIMARY KEY (guild, user, name));
+CREATE TABLE IF NOT EXISTS catalog (
+  guild TEXT, kind TEXT, name TEXT, json TEXT NOT NULL, PRIMARY KEY (guild, kind, name));
 `);
 
 // 이전 버전에서 만든 DB에 없는 열을 채운다

@@ -206,15 +206,17 @@ export function buy(guild, user, name) {
   });
 }
 
-/** 산 값의 절반을 돌려준다. 시작 무기처럼 공짜인 것은 팔 수 없다. */
+/** 되팔 때 받는 돈. 시작 무기처럼 공짜인 것은 0이라 팔 수 없다. */
+export const resale = (guild, w) => Math.floor((w.price * settings(guild).sellRate) / 100);
+
 export function sell(guild, user, name) {
   return tx(() => {
     const c = character(guild, user);
     const w = inventory(guild, user).find((x) => x.name === name);
     if (!w) throw new UserError('가지고 있지 않은 무기입니다.');
     if (c.weapon === name) throw new UserError('들고 있는 무기는 팔 수 없습니다. `/장착`으로 바꿔 든 뒤에 파세요.');
-    const amount = Math.floor(w.price / 2);
-    if (!amount) throw new UserError('값이 없는 무기는 팔 수 없습니다.');
+    const amount = resale(guild, w);
+    if (!amount) throw new UserError('되팔 수 없는 무기입니다.');
     run('DELETE FROM inventory WHERE guild = ? AND user = ? AND item = ?', guild, user, name);
     return { weapon: w, amount, balance: changeBalance(guild, user, amount, `판매: ${name}`) };
   });
