@@ -33,12 +33,19 @@
     { "name": "사무소", "price": 25000, "rate": 250, "descr": "의뢰를 받아 해결한다", "up": "큰 의뢰를 깔끔하게 끝냈습니다.", "down": "의뢰인이 대금을 깎았습니다." },
     { "name": "공방", "price": 60000, "rate": 540, "descr": "핵 기어를 단 무기를 만들어 판다", "up": "대량 주문이 들어왔습니다.", "down": "갱단이 공방에 손해를 입혔습니다." }
   ],
-  "estates": [
-    { "name": "천공월아 제3 주거지", "price": 5000, "rent": 14, "units": 40, "descr": "버믹쿠루시아 제1구의 작은 집" },
-    { "name": "천공월아 제2 주거지", "price": 8000, "rent": 23, "units": 30, "descr": "버믹쿠루시아 제1구의 집" },
-    { "name": "천공월아 제1 주거지", "price": 12000, "rent": 35, "units": 20, "descr": "버믹쿠루시아 제1구의 넓은 집" },
-    { "name": "카엘리스칼레프 상가", "price": 25000, "rent": 75, "units": 12, "descr": "버믹쿠루시아 수도의 가게 자리" },
-    { "name": "스텔마레 해안 저택", "price": 60000, "rent": 185, "units": 6, "descr": "붉은 바다를 막아 낸 해안의 저택" },
-    { "name": "아스트랄리스 방벽 저택", "price": 150000, "rent": 480, "units": 3, "descr": "자기장 방어막을 두른 저택" }
+  "hideouts": [
+    { "name": "천공월아 제3 주거지", "price": 4000, "slots": 2, "descr": "버믹쿠루시아 제1구의 좁은 방" },
+    { "name": "천공월아 제1 주거지", "price": 12000, "slots": 3, "descr": "열 발전소가 가까워 눈보라에도 따뜻하다" },
+    { "name": "프로즌 포레스트 산장", "price": 28000, "slots": 4, "descr": "버믹쿠루시아 제2구, 얼어붙은 숲에 숨은 산장" },
+    { "name": "백무 지대 지하 벙커", "price": 60000, "slots": 5, "descr": "버믹쿠루시아 제7구, 안개 아래에 묻힌 벙커" },
+    { "name": "차원의 틈 은둔처", "price": 150000, "slots": 6, "descr": "차원의 틈 너머, 지도에 없는 곳" }
+  ],
+  "rooms": [
+    { "name": "침실", "price": 3000, "effect": "rest", "value": 1, "descr": "하루에 쉴 수 있는 횟수가 늘어난다" },
+    { "name": "정보판", "price": 3500, "effect": "errand", "value": 3, "descr": "의뢰 정보를 모아 둔다" },
+    { "name": "작업대", "price": 4000, "effect": "work", "value": 10, "descr": "일감을 가져와 손본다" },
+    { "name": "소프트펌킨 텃밭", "price": 4000, "effect": "income", "value": 15, "descr": "거둔 것을 팔아 돈이 쌓인다" },
+    { "name": "훈련장", "price": 5000, "effect": "xp", "value": 10, "descr": "사냥에서 더 많이 배운다" },
+    { "name": "무기고", "price": 6000, "effect": "hunt", "value": 3, "descr": "무기를 손질해 둔다" }
   ]
 }

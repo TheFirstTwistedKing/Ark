@@ -55,13 +55,12 @@ export const DEFAULTS = {
   bizStar: 15, // 별점 1점당 매출 %
   bizEvent: 10, // 정산할 때 좋은 일과 나쁜 일이 각각 생길 확률 %
 
-  estate: true,
-  estateMax: 5, // 한 사람이 가질 수 있는 채수
-  estateSurge: 100, // 물량이 다 팔렸을 때 기준 가격보다 오르는 %
-  estateTax: 5, // 되팔 때 떼는 %
-  estateRent: 100, // %
-  estateHours: 24,
-  estateTrade: true,
+  hideout: true,
+  hideoutRests: 1, // 시설이 없어도 하루에 쉴 수 있는 횟수
+  hideoutLevels: 3, // 시설 최대 단계
+  hideoutRefund: 70, // 이사, 철거, 처분할 때 돌려받는 %
+  hideoutIncome: 100, // %
+  hideoutHours: 24, // 수입이 쌓이는 시간
 
   huntCooldown: 10, // 분
   huntReward: 100, // %
