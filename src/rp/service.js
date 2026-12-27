@@ -112,17 +112,21 @@ export function daily(guild, user, now = Date.now()) {
   });
 }
 
-function cooldown(guild, user, column, minutes, now) {
+export function checkCooldown(guild, user, column, minutes, now) {
   const ready = wallet(guild, user)[column] + minutes * 60_000;
   if (ready > now) throw new UserError(`아직 준비되지 않았습니다. ${stamp(ready)} 다시 시도하세요.`);
+}
+
+export function cooldown(guild, user, column, minutes, now) {
+  checkCooldown(guild, user, column, minutes, now);
   run(`UPDATE wallets SET ${column} = ? WHERE guild = ? AND user = ?`, now, guild, user);
 }
 
-export function work(guild, user, now = Date.now(), rng = Math.random) {
+export function work(guild, user, now = Date.now(), rng = Math.random, rate = 1) {
   return tx(() => {
     const s = settings(guild);
     cooldown(guild, user, 'work_at', s.workCooldown, now);
-    const amount = randInt(s.workMin, s.workMax, rng);
+    const amount = Math.round(randInt(s.workMin, s.workMax, rng) * rate);
     return { amount, balance: changeBalance(guild, user, amount, '일') };
   });
 }
@@ -202,6 +206,20 @@ export function buy(guild, user, name) {
   });
 }
 
+/** 산 값의 절반을 돌려준다. 시작 무기처럼 공짜인 것은 팔 수 없다. */
+export function sell(guild, user, name) {
+  return tx(() => {
+    const c = character(guild, user);
+    const w = inventory(guild, user).find((x) => x.name === name);
+    if (!w) throw new UserError('가지고 있지 않은 무기입니다.');
+    if (c.weapon === name) throw new UserError('들고 있는 무기는 팔 수 없습니다. `/장착`으로 바꿔 든 뒤에 파세요.');
+    const amount = Math.floor(w.price / 2);
+    if (!amount) throw new UserError('값이 없는 무기는 팔 수 없습니다.');
+    run('DELETE FROM inventory WHERE guild = ? AND user = ? AND item = ?', guild, user, name);
+    return { weapon: w, amount, balance: changeBalance(guild, user, amount, `판매: ${name}`) };
+  });
+}
+
 export function equip(guild, user, name) {
   character(guild, user);
   if (!inventory(guild, user).some((x) => x.name === name)) throw new UserError('가지고 있지 않은 무기입니다.');
@@ -227,7 +245,9 @@ export function hunt(guild, user, now = Date.now(), rng = Math.random) {
     if (!place) throw new UserError('현재 지역이 사라졌습니다. `/이동`으로 옮겨 주세요.');
     const s = settings(guild);
     cooldown(guild, user, 'hunt_at', s.huntCooldown, now);
-    const chance = huntChance(c.power, place.danger);
+    const boost = wallet(guild, user).hunt_boost;
+    if (boost) run('UPDATE wallets SET hunt_boost = 0 WHERE guild = ? AND user = ?', guild, user);
+    const chance = Math.min(huntChance(c.power, place.danger) + boost / 100, 1);
     const win = rng() < chance;
     const reward = win ? Math.round(place.reward * (0.7 + rng() * 0.6) * (s.huntReward / 100)) : 0;
     const xp = Math.round((win ? 10 + place.danger : 4) * (s.huntXp / 100));

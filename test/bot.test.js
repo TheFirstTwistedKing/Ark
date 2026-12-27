@@ -8,6 +8,7 @@ process.env.ARK_DB = ':memory:';
 process.env.DATA_DIR = mkdtempSync(path.join(tmpdir(), 'ark-'));
 const rp = await import('../src/rp/service.js');
 const cup = await import('../src/contest/service.js');
+const eco = await import('../src/econ/service.js');
 const { Window, hasInvite, penalty } = await import('../src/security/rules.js');
 const { Queue } = await import('../src/music/queue.js');
 const { openStream, toTarget } = await import('../src/music/source.js');
@@ -194,7 +195,7 @@ function fake(name, sub, opts = {}, { user = 'u1', admin = false, button, values
     commandName: name, customId: button, guildId: 'G', channelId: 'C', user: u,
     member: { displayName: user, voice: {}, roles: {} }, channel: { messages: { edit: async () => {} } },
     memberPermissions: new PermissionsBitField(admin ? PermissionsBitField.All : 0n),
-    options: { getSubcommand: () => sub, getString: val, getInteger: val, getBoolean: val, getUser: val, getAttachment: val, getChannel: val },
+    options: { getSubcommand: () => sub, getString: val, getInteger: val, getNumber: val, getBoolean: val, getUser: val, getAttachment: val, getChannel: val },
     inCachedGuild: () => true, isAutocomplete: () => false, isChatInputCommand: () => !button, isMessageComponent: () => !!button, isModalSubmit: () => false,
     guild: { id: 'G', ownerId: 'boss', channels: { cache: new Map() } }, values, fields: { getTextInputValue: (n) => fields[n] }, showModal: send('modal'),
     get deferred() { return state.deferred; }, get replied() { return state.replied; },
@@ -359,4 +360,160 @@ test('조사는 받침에 맞춰 붙는다', async () => {
     ['횟수 (10초)', '은', '횟수 (10초)는'], ['베일\\*', '을', '베일\\*을'], ['베일'.normalize('NFD'), '을', `${'베일'.normalize('NFD')}을`], ['★', '을', '★을(를)'],
   ];
   for (const [word, kind, want] of cases) assert.equal(josa(word, kind), want);
+});
+
+test('직업: 경력 조건, 보수 배율, 승진, 이직', () => {
+  const g = 'job';
+  assert.throws(() => eco.chooseJob(g, 'a', '공방 직공'), /경력 10회/);
+  eco.chooseJob(g, 'a', '전령');
+  const pays = [];
+  for (let n = 0; n < 11; n++) pays.push(eco.work(g, 'a', 1e12 + n * 3600_000, () => 0));
+  assert.equal(pays[0].amount, 132); // 최소 120의 110%
+  assert.deepEqual([pays[8].promoted, pays[9].promoted], [null, '정식']);
+  assert.equal(pays[10].amount, 145); // 정식은 10% 더 받는다
+  eco.chooseJob(g, 'a', '공방 직공');
+  assert.deepEqual([eco.employment(g, 'a').rank, eco.employment(g, 'a').career], [0, 11]);
+  eco.quitJob(g, 'a');
+  assert.throws(() => eco.quitJob(g, 'a'), /직업이 없/);
+  assert.equal(eco.employment(g, 'a').career, 11);
+});
+
+test('의뢰: 성공하면 보수, 실패하면 0, 어느 쪽이든 대기 시간이 걸린다', () => {
+  const now = Date.now();
+  const list = eco.errands('er', 'a', now);
+  assert.deepEqual(list.map((e) => e.pay), [330, 660, 1320]);
+  assert.equal(eco.runErrand('er', 'a', list[2], now, () => 0).balance, 2320);
+  assert.throws(() => eco.runErrand('er', 'a', list[2], now + 1), /준비/);
+  assert.throws(() => eco.errands('er', 'a', now + 1), /준비/);
+  assert.equal(eco.runErrand('er', 'a', list[2], now + 30 * 60_000, () => 0.99).balance, 2320);
+});
+
+test('도구: 대기 시간 제거, 하루 한도, 사냥 강화는 한 번만', () => {
+  const g = 'item';
+  const now = Date.parse('2026-01-01T03:00:00Z');
+  make(g, 'a');
+  rp.changeBalance(g, 'a', 100_000, 't');
+  assert.throws(() => eco.useItem(g, 'a', '에그 워터', now), /가방에 없는/);
+  eco.buyItem(g, 'a', '에그 워터', 5);
+  assert.throws(() => eco.useItem(g, 'a', '에그 워터', now), /쓸 필요가/);
+  assert.equal(eco.bag(g, 'a')[0].n, 5);
+  for (let n = 0; n < 3; n++) { eco.work(g, 'a', now); eco.useItem(g, 'a', '에그 워터', now); }
+  eco.work(g, 'a', now);
+  assert.throws(() => eco.useItem(g, 'a', '에그 워터', now), /하루에 3번/);
+  eco.work(g, 'a', now + 86_400_000);
+  assert.equal(eco.useItem(g, 'a', '에그 워터', now + 86_400_000).left, 2);
+  eco.buyItem(g, 'a', '신체 강화 샘플', 2);
+  eco.useItem(g, 'a', '신체 강화 샘플', now);
+  assert.throws(() => eco.useItem(g, 'a', '신체 강화 샘플', now), /이미 효과/);
+  const base = rp.huntChance(rp.character(g, 'a').power, 8);
+  assert.ok(Math.abs(rp.hunt(g, 'a', now, () => 0.99).chance - base - 0.2) < 1e-9);
+  assert.ok(Math.abs(rp.hunt(g, 'a', now + 1e6, () => 0.99).chance - base) < 1e-9);
+});
+
+test('무기 판매: 반값, 든 무기와 시작 무기는 못 판다', () => {
+  make('sell', 'a');
+  rp.changeBalance('sell', 'a', 5000, 't');
+  rp.buy('sell', 'a', '흑철 대검');
+  assert.equal(rp.sell('sell', 'a', '흑철 대검').amount, 1250);
+  assert.throws(() => rp.sell('sell', 'a', '흑철 대검'), /가지고 있지 않/);
+  assert.throws(() => rp.sell('sell', 'a', '흑철 장검'), /들고 있는/);
+});
+
+test('주식: 매매가 장부와 맞고, 실패한 거래는 아무것도 바꾸지 않는다', () => {
+  const g = 'st';
+  const now = 1e12;
+  const name = '마그마 워크';
+  rp.changeBalance(g, 'a', 99_000, 't');
+  const { price } = eco.market(g, now).find((x) => x.name === name);
+  assert.equal(eco.priceHistory(g, name).length, 24);
+  const b = eco.buyStock(g, 'a', name, 100, now);
+  assert.equal(b.total, price * 100 + Math.ceil(price * 100 / 100));
+  assert.equal(b.balance, 100_000 - b.total);
+  assert.throws(() => eco.buyStock(g, 'a', name, 9_901, now), /10,000주까지/);
+  assert.throws(() => eco.buyStock(g, 'a', name, 9_000, now), /잔액/);
+  assert.throws(() => eco.sellStock(g, 'a', name, 101, now), /100주만/);
+  assert.throws(() => eco.sellStock(g, 'a', name, -1, now), /1 이상/);
+  assert.equal(rp.wallet(g, 'a').balance, b.balance);
+  const s1 = eco.sellStock(g, 'a', name, 33, now);
+  const s2 = eco.sellStock(g, 'a', name, 67, now);
+  assert.equal(s1.profit + s2.profit, rp.wallet(g, 'a').balance - 100_000);
+  assert.deepEqual(eco.portfolio(g, 'a', now), []);
+  // 실패한 매매가 새 시세를 되돌리면 가격을 다시 뽑을 수 있게 된다
+  assert.throws(() => eco.sellStock(g, 'a', name, 1, now + 600_000), /0주만/);
+  assert.equal(eco.priceHistory(g, name).length, 25);
+  eco.market(g, now + 1e12); // 오래 쉬어도 한도 안에서 따라잡는다
+  assert.equal(eco.priceHistory(g, name).length, 48);
+});
+
+test('주가는 범위 안에 머문다', () => {
+  for (const s of eco.STOCKS) {
+    let p = s.base;
+    for (let n = 0; n < 20_000; n++) {
+      p = eco.nextPrice(s, p).price;
+      assert.ok(p >= s.base / 10 && p <= s.base * 10);
+    }
+  }
+});
+
+test('가게: 개업, 정산, 확장, 평가, 폐업', () => {
+  const g = 'biz';
+  const now = 1e12;
+  const H = 3600_000;
+  assert.throws(() => eco.openShop(g, 'a', '식당', '달빛', now), /잔액/);
+  rp.changeBalance(g, 'a', 49_000, 't');
+  const s = eco.openShop(g, 'a', '식당', '달빛', now);
+  assert.deepEqual([s.stars, s.rate, s.pending], [3, 60, 0]);
+  assert.throws(() => eco.openShop(g, 'a', '공방', '둘', now), /하나/);
+  assert.throws(() => eco.settleShop(g, 'a', now + H / 2), /한 시간/);
+  assert.equal(eco.settleShop(g, 'a', now + 100 * H, () => 0.5).amount, 720);
+  assert.throws(() => eco.settleShop(g, 'a', now + 100 * H), /한 시간/);
+  assert.throws(() => eco.reviewShop(g, 'a', 'a', 5), /자기 가게/);
+  assert.throws(() => eco.reviewShop(g, 'a', 'b', 5), /그 사람은/);
+  eco.reviewShop(g, 'b', 'a', 1);
+  assert.equal(eco.reviewShop(g, 'b', 'a', 5).reviews, 1);
+  assert.equal(eco.reviewShop(g, 'c', 'a', 5, now + 100 * H).stars, 4);
+  const up = eco.upgradeShop(g, 'a', now + 101 * H);
+  assert.deepEqual([up.shop.level, up.settled, up.shop.rate], [2, 69, 138]);
+  const c = eco.closeShop(g, 'a', now + 101 * H);
+  assert.equal(c.amount, 3000);
+  assert.equal(rp.wallet(g, 'a').balance, 50_000 - 5000 + 720 + 69 - 5000 + 3000);
+  assert.throws(() => eco.shop(g, 'a'), /가게가 없/);
+});
+
+test('명령 흐름: 직업, 의뢰, 상점, 주식, 가게', async () => {
+  const o = { user: 'econ' };
+  const ok = async (...a) => { const r = await go(...a); assert.notEqual(title(r), '안내', `${a[0]} ${a[1]}: ${text(r)}`); return r; };
+  await go('경제관리', null, { 작업: '지급', 유저: { id: 'econ' }, 금액: 100_000 }, { admin: true });
+  for (const s of ['목록', '정보']) await ok('직업', s, {}, o);
+  await ok('직업', '선택', { 직업: '광부' }, o);
+  await ok('일하기', null, {}, o);
+  const ask = await ok('의뢰', null, {}, o);
+  const id = ask.payload.components[0].components[2].data.custom_id;
+  assert.match(text(await go(null, null, {}, { button: id })), /받은 사람만/);
+  assert.match(title(await ok(null, null, {}, { ...o, button: id })), /성공|실패/);
+  assert.match(title(await go(null, null, {}, { ...o, button: id })), /만료/);
+  assert.equal((await ok('상점', '목록', {}, o)).payload.embeds.length, 2);
+  await ok('상점', '구매', { 상품: '에그 워터', 개수: 2 }, o);
+  assert.match(text(await ok('가방', null, {}, o)), /에그 워터/);
+  await ok('사용', null, { 도구: '에그 워터' }, o);
+  await ok('주식', '시세', {}, o);
+  assert.ok((await ok('주식', '차트', { 종목: '스타 프로텍션' }, o)).payload.files.length);
+  await ok('주식', '보유', {}, o);
+  await ok('주식', '구매', { 종목: '스타 프로텍션', 수량: 3 }, o);
+  assert.match(text(await ok('주식', '보유', {}, o)), /3주/);
+  await ok('주식', '판매', { 종목: '스타 프로텍션', 수량: 3 }, o);
+  await ok('가게', '업종', {}, o);
+  await ok('가게', '열기', { 업종: '식당', 이름: '달빛' }, o);
+  for (const s of ['현황', '순위']) await ok('가게', s, {}, o);
+  await ok('가게', '평가', { 유저: { id: 'econ' }, 별점: 4.5 });
+  await ok('가게', '확장', {}, o);
+  assert.match(text(await go('가게', '정산', {}, o)), /한 시간/);
+  const close = await ok('가게', '폐업', {}, o);
+  await ok(null, null, {}, { ...o, button: close.payload.components[0].components[0].data.custom_id });
+  await ok('직업', '그만두기', {}, o);
+  const press = (item) => go(null, null, {}, { admin: true, user: 'boss', button: 'set:item', values: [item] });
+  await press('stock'); await press('biz');
+  assert.match(text(await go('주식', '시세', {}, o)), /주식을 쓸 수/);
+  assert.match(text(await go('가게', '순위', {}, o)), /가게를 쓸 수/);
+  await press('stock'); await press('biz');
 });

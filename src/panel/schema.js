@@ -19,7 +19,16 @@ export const CATEGORIES = {
     number('workMin', '일하기 최소 보상', 0, 10_000_000, 'LEVC'),
     number('workMax', '일하기 최대 보상', 0, 10_000_000, 'LEVC'),
     number('workCooldown', '일하기 대기 시간', 1, 10_080, '분'),
+    number('errandCooldown', '의뢰 대기 시간', 1, 10_080, '분'),
     toggle('transfer', '송금 허용'),
+  ] },
+  market: { label: '주식과 가게', items: [
+    toggle('stock', '주식 허용'),
+    number('stockMinutes', '주식 가격 변동 간격', 1, 1440, '분'),
+    number('stockFee', '주식 매매 수수료', 0, 50, '%'),
+    number('stockMax', '종목당 보유 한도', 1, 1_000_000, '주'),
+    toggle('biz', '가게 허용'),
+    number('bizIncome', '가게 매출 배율', 0, 1000, '%'),
   ] },
   rp: { label: '롤플레이', items: [
     channel('rpChannel', '롤플레이 전용 채널'),
