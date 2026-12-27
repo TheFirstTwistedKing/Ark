@@ -27,6 +27,27 @@ export function duration(seconds) {
   return parts.map((n, i) => (i ? String(n).padStart(2, '0') : n)).join(':');
 }
 
+// 마지막 글자의 받침: 0 없음, 1 있음, 2 ㄹ, null 알 수 없음
+function finalSound(word) {
+  const ch = word.normalize('NFC').replace(/\s*\([^()]*\)\s*$/, '').replace(/[^\p{L}\p{N}]+$/u, '').slice(-1).toLowerCase();
+  if (/[가-힣]/.test(ch)) {
+    const tail = (ch.charCodeAt(0) - 0xac00) % 28;
+    return tail === 8 ? 2 : Number(tail > 0);
+  }
+  if (/[0-9]/.test(ch)) return [1, 2, 0, 1, 0, 0, 1, 2, 2, 0][ch]; // 영 일 이 삼 사 오 육 칠 팔 구
+  if (/[a-z]/.test(ch)) return ch === 'l' ? 2 : Number('bckmnpt'.includes(ch)); // 영어는 읽는 소리를 어림한다
+  return null;
+}
+
+const JOSA = { 을: ['을', '를', '을(를)'], 이: ['이', '가', '이(가)'], 은: ['은', '는', '은(는)'], 으로: ['으로', '로', '(으)로'] };
+/** 낱말 뒤에 받침에 맞는 조사를 붙인다. josa('베일', '을') → '베일을' */
+export function josa(word, kind) {
+  const [closed, open, unsure] = JOSA[kind];
+  const sound = finalSound(String(word));
+  if (sound === null) return word + unsure;
+  return word + (sound === 1 || (sound === 2 && kind !== '으로') ? closed : open);
+}
+
 export const escapeMd = (text) => String(text).replace(/[\\*_`~|>[\]()#]/g, '\\$&');
 
 export function need(interaction, permission, label) {
