@@ -33,6 +33,14 @@ export const DEFAULTS = {
   workMax: 320,
   workCooldown: 60, // 분
   transfer: true,
+  errandCooldown: 30, // 분
+
+  stock: true,
+  stockMinutes: 10, // 가격이 바뀌는 간격
+  stockFee: 1, // %
+  stockMax: 10_000, // 한 종목에 가질 수 있는 주식 수
+  biz: true,
+  bizIncome: 100, // %
 
   huntCooldown: 10, // 분
   huntReward: 100, // %

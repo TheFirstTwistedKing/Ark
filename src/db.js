@@ -48,11 +48,32 @@ CREATE TABLE IF NOT EXISTS matches (
   PRIMARY KEY (cup, round, slot));
 CREATE TABLE IF NOT EXISTS scores (
   guild TEXT, board TEXT, user TEXT, points INTEGER, PRIMARY KEY (guild, board, user));
+CREATE TABLE IF NOT EXISTS careers (
+  guild TEXT, user TEXT, job TEXT, worked INTEGER NOT NULL DEFAULT 0, career INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (guild, user));
+CREATE TABLE IF NOT EXISTS bag (
+  guild TEXT, user TEXT, item TEXT, n INTEGER NOT NULL CHECK (n >= 0), PRIMARY KEY (guild, user, item));
+CREATE TABLE IF NOT EXISTS item_uses (
+  guild TEXT, user TEXT, item TEXT, day TEXT, n INTEGER, PRIMARY KEY (guild, user, item));
+CREATE TABLE IF NOT EXISTS stocks (
+  guild TEXT, name TEXT, price REAL, prev REAL, at INTEGER, news TEXT, news_at INTEGER, PRIMARY KEY (guild, name));
+CREATE TABLE IF NOT EXISTS stock_prices (
+  guild TEXT, name TEXT, at INTEGER, price REAL, PRIMARY KEY (guild, name, at));
+CREATE TABLE IF NOT EXISTS holdings (
+  guild TEXT, user TEXT, name TEXT, qty INTEGER NOT NULL CHECK (qty > 0), cost INTEGER, PRIMARY KEY (guild, user, name));
+CREATE TABLE IF NOT EXISTS shops (
+  guild TEXT, user TEXT, kind TEXT, name TEXT, level INTEGER, at INTEGER, spent INTEGER, PRIMARY KEY (guild, user));
+CREATE TABLE IF NOT EXISTS reviews (
+  guild TEXT, owner TEXT, user TEXT, stars REAL, PRIMARY KEY (guild, owner, user));
 `);
 
-// v1.2 이전 DB에는 종족 열이 없다
-if (!db.prepare('PRAGMA table_info(characters)').all().some((c) => c.name === 'race')) {
-  db.exec("ALTER TABLE characters ADD COLUMN race TEXT NOT NULL DEFAULT '인간'");
+// 이전 버전에서 만든 DB에 없는 열을 채운다
+for (const [table, column, type] of [
+  ['characters', 'race', "TEXT NOT NULL DEFAULT '인간'"],
+  ['wallets', 'errand_at', 'INTEGER NOT NULL DEFAULT 0'],
+  ['wallets', 'hunt_boost', 'INTEGER NOT NULL DEFAULT 0'],
+]) {
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
 }
 
 const cache = new Map();

@@ -9,6 +9,7 @@ import { characterCard } from '../lib/cards.js';
 import { COLOR, EPHEMERAL, PERM, UserError, embed, escapeMd, josa, money, stamp, suggest } from '../lib/util.js';
 import { photoPath, removePhoto, savePhoto } from './photos.js';
 import * as rp from './service.js';
+import { ITEMS, USES_PER_DAY, buyItem } from '../econ/service.js';
 
 const LORE = JSON.parse(readFileSync(new URL('./lore.json', import.meta.url), 'utf8'));
 const races = rp.RACES.map((name) => ({ name, value: name }));
@@ -163,17 +164,37 @@ const 결투 = {
 };
 
 const 상점 = {
-  data: new Slash().setName('상점').setDescription('무기를 보고 삽니다')
-    .addSubcommand((s) => s.setName('목록').setDescription('파는 무기를 봅니다'))
-    .addSubcommand((s) => s.setName('구매').setDescription('무기를 삽니다')
-      .addStringOption((o) => o.setName('무기').setDescription('살 무기').setAutocomplete(true).setRequired(true))),
-  autocomplete: (i) => suggest(i, pick(rp.weapons(i.guildId), (w) => `공격 ${w.atk}, ${money(w.price)}`)),
+  data: new Slash().setName('상점').setDescription('무기와 도구를 사고팝니다')
+    .addSubcommand((s) => s.setName('목록').setDescription('파는 무기와 도구를 봅니다'))
+    .addSubcommand((s) => s.setName('구매').setDescription('무기나 도구를 삽니다')
+      .addStringOption((o) => o.setName('상품').setDescription('살 무기나 도구').setAutocomplete(true).setRequired(true))
+      .addIntegerOption((o) => o.setName('개수').setDescription('도구 개수 (비우면 1)').setMinValue(1).setMaxValue(99)))
+    .addSubcommand((s) => s.setName('판매').setDescription('가진 무기를 반값에 팝니다')
+      .addStringOption((o) => o.setName('무기').setDescription('팔 무기').setAutocomplete(true).setRequired(true))),
+  autocomplete(i) {
+    if (i.options.getSubcommand() === '판매') return suggest(i, pick(rp.inventory(...ids(i)).filter((w) => w.price > 1), (w) => money(Math.floor(w.price / 2))));
+    // 자동 완성은 25개까지라 도구가 밀려나지 않게 앞에 둔다
+    return suggest(i, [...pick(ITEMS, (x) => money(x.price)), ...pick(rp.weapons(i.guildId), (w) => `공격 ${w.atk}, ${money(w.price)}`)]);
+  },
   execute(i) {
-    if (i.options.getSubcommand() === '목록') {
+    const sub = i.options.getSubcommand();
+    if (sub === '목록') {
       const rows = rp.weapons(i.guildId).map((w) => `**${w.name}** · 공격 ${w.atk} · ${w.price ? money(w.price) : '무료'}\n${w.descr}`);
-      return i.reply({ embeds: [embed('무기 상점', rows.join('\n\n'))] });
+      const tools = ITEMS.map((x) => `**${x.name}** · ${money(x.price)}\n${x.descr}`);
+      return i.reply({ embeds: [embed('무기', rows.join('\n\n')), embed('도구', `${tools.join('\n\n')}\n\n\`/사용\`으로 씁니다. 종류마다 하루 ${USES_PER_DAY}번까지입니다.`)] });
     }
-    const { weapon, balance } = rp.buy(...ids(i), i.options.getString('무기'));
+    if (sub === '판매') {
+      const { weapon, amount, balance } = rp.sell(...ids(i), i.options.getString('무기'));
+      return i.reply({ embeds: [embed(`${weapon.name} 판매`, `**+${money(amount)}**\n잔액 ${money(balance)}`, COLOR.ok)] });
+    }
+    const name = i.options.getString('상품');
+    const count = i.options.getInteger('개수') ?? 1;
+    if (ITEMS.some((x) => x.name === name)) {
+      const { balance } = buyItem(...ids(i), name, count);
+      return i.reply({ embeds: [embed(`${name} ${count}개 구매`, `남은 돈 ${money(balance)}\n\`/사용\`으로 쓸 수 있습니다.`, COLOR.ok)] });
+    }
+    if (count > 1) throw new UserError('무기는 한 자루씩만 살 수 있습니다.');
+    const { weapon, balance } = rp.buy(...ids(i), name);
     return i.reply({ embeds: [embed(`${weapon.name} 구매`, `남은 돈 ${money(balance)}\n\`/장착\`으로 바꿔 들 수 있습니다.`, COLOR.ok)] });
   },
 };
@@ -206,14 +227,6 @@ const 출석 = {
   execute(i) {
     const r = rp.daily(...ids(i));
     return i.reply({ embeds: [embed(`+${money(r.amount)}`, `연속 출석 ${r.streak}일 · 잔액 ${money(r.balance)}`)] });
-  },
-};
-
-const 일하기 = {
-  data: new Slash().setName('일하기').setDescription('일해서 LEVC를 법니다'),
-  execute(i) {
-    const r = rp.work(...ids(i));
-    return i.reply({ embeds: [embed(`+${money(r.amount)}`, `사무소 의뢰를 마쳤습니다. 잔액 ${money(r.balance)}`)] });
   },
 };
 
@@ -302,7 +315,7 @@ const 경제관리 = {
   },
 };
 
-export const commands = [캐릭터, 연기, 이동, 사냥, 결투, 상점, 장착, 지갑, 출석, 일하기, 송금, 부자순위, 백과, 세계관, 경제관리];
+export const commands = [캐릭터, 연기, 이동, 사냥, 결투, 상점, 장착, 지갑, 출석, 송금, 부자순위, 백과, 세계관, 경제관리];
 
 export const buttons = {
   async chardel(i) {

@@ -1,4 +1,5 @@
 import * as rp from './rp/commands.js';
+import * as econ from './econ/commands.js';
 import * as security from './security/commands.js';
 import * as music from './music/commands.js';
 import * as contest from './contest/commands.js';
@@ -8,9 +9,9 @@ import { InteractionContextType } from 'discord.js';
 import { settings } from './settings.js';
 import { COLOR, EPHEMERAL, UserError, embed, need } from './lib/util.js';
 
-const modules = [rp, security, music, contest, panel, help];
+const modules = [rp, econ, security, music, contest, panel, help];
 // 기능을 끄면 그 모듈의 명령과 버튼이 함께 멈춘다. 보안과 설정은 끌 수 없다
-const FEATURES = new Map([[rp, 'featRp'], [music, 'featMusic'], [contest, 'featContest']]);
+const FEATURES = new Map([[rp, 'featRp'], [econ, 'featRp'], [music, 'featMusic'], [contest, 'featContest']]);
 const featureOf = new Map(modules.flatMap((m) => [...m.commands, ...Object.values(m.buttons ?? {})].map((x) => [x, FEATURES.get(m)])));
 export const commands = new Map(modules.flatMap((m) => m.commands).map((c) => [c.data.name, c]));
 export const buttons = Object.assign({}, ...modules.map((m) => m.buttons ?? {}));

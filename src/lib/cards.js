@@ -191,3 +191,61 @@ export async function bracketCard(title, rounds, champion) {
   ctx.fillText(fit(ctx, champion ?? '미정', W - x - PAD / 2), x, y + 16);
   return canvas.encode('png');
 }
+
+/** points: [{ at, price }] 오래된 순서. 최근 가격 흐름 한 줄만 그린다. */
+export async function stockCard(stock, points) {
+  const [W, H, L, R, T, B] = [1200, 720, 56, 1000, 280, 632];
+  const canvas = createCanvas(W, H);
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = PAPER;
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = INK;
+  ctx.font = `64px ${DISPLAY}`;
+  ctx.fillText(fit(ctx, stock.name, 720), L, 112);
+  ctx.fillStyle = MUTED;
+  ctx.font = `26px ${TEXT}`;
+  ctx.fillText(fit(ctx, stock.descr, 720), L, 164);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = INK;
+  ctx.font = `64px ${DISPLAY}`;
+  ctx.fillText(stock.price.toLocaleString('ko-KR'), W - L, 112);
+  ctx.fillStyle = MUTED;
+  ctx.font = `26px ${TEXT}`;
+  const pct = `${stock.change > 0 ? '+' : ''}${(stock.change * 100).toFixed(1)}%`;
+  ctx.fillText(`${CURRENCY}, 직전 대비 ${pct}`, W - L, 164);
+  ctx.textAlign = 'left';
+
+  const prices = points.map((p) => p.price);
+  const [lo, hi] = [Math.min(...prices), Math.max(...prices)];
+  const span = Math.max(hi - lo, hi * 0.02, 1); // 거의 안 움직였을 때 잔물결이 폭등처럼 보이지 않게 한다
+  const mid = (lo + hi) / 2;
+  const y = (p) => (T + B) / 2 - ((p - mid) / span) * (B - T);
+  const x = (n) => L + (n / Math.max(prices.length - 1, 1)) * (R - L);
+  for (const [label, value] of [['최고', hi], ['최저', lo]]) {
+    ctx.fillStyle = RULE;
+    ctx.fillRect(L, y(value) - 1, R - L, 2);
+    ctx.fillStyle = MUTED;
+    ctx.font = `24px ${TEXT}`;
+    // 두 값이 붙어 있으면 글자가 겹치지 않게 위아래로 벌린다
+    ctx.fillText(`${label} ${Math.round(value).toLocaleString('ko-KR')}`, R + 24, y(value) + (label === '최고' ? 0 : 20));
+  }
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 5;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  prices.forEach((p, n) => (n ? ctx.lineTo(x(n), y(p)) : ctx.moveTo(x(n), y(p))));
+  ctx.stroke();
+  ctx.fillStyle = SIGNAL;
+  ctx.beginPath();
+  ctx.arc(x(prices.length - 1), y(prices.at(-1)), 11, 0, Math.PI * 2);
+  ctx.fill();
+  const minutes = Math.round((points.at(-1).at - points[0].at) / 60_000);
+  const ago = minutes >= 120 ? `${Math.round(minutes / 60)}시간` : `${minutes}분`;
+  ctx.fillStyle = MUTED;
+  ctx.font = `24px ${TEXT}`;
+  ctx.fillText(`${ago} 전`, L, 684);
+  ctx.textAlign = 'right';
+  ctx.fillText('지금', R, 684);
+  return canvas.encode('png');
+}
