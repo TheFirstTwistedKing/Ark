@@ -521,11 +521,11 @@ test('명령 흐름: 직업, 의뢰, 상점, 주식, 가게', async () => {
   await press('stock'); await press('biz');
 });
 
-test('은신처: 마련, 건설, 휴식, 수입, 이사, 처분', () => {
+test('거주지: 마련, 건설, 휴식, 수입, 이사, 처분', () => {
   const g = 'home';
   const H = 3600_000;
   const now = Date.parse('2026-01-01T03:00:00Z');
-  assert.throws(() => hide.hideout(g, 'a'), /은신처가 없/);
+  assert.throws(() => hide.hideout(g, 'a'), /거주지가 없/);
   assert.throws(() => hide.moveIn(g, 'a', '천공월아 제3 주거지', now), /잔액/);
   rp.changeBalance(g, 'a', 199_000, 't');
   assert.equal(hide.moveIn(g, 'a', '천공월아 제3 주거지', now).balance, 196_000);
@@ -559,10 +559,10 @@ test('은신처: 마련, 건설, 휴식, 수입, 이사, 처분', () => {
   assert.throws(() => hide.moveIn(g, 'a', '천공월아 제3 주거지', t), /철거/);
   assert.equal(hide.demolish(g, 'a', '침실', t).back, 2100);
   assert.equal(hide.leave(g, 'a', t).amount, 30_800);
-  assert.throws(() => hide.hideout(g, 'a'), /은신처가 없/);
+  assert.throws(() => hide.hideout(g, 'a'), /거주지가 없/);
 });
 
-test('은신처: 시설 효과가 사냥과 의뢰에 붙고, 기능을 끄면 사라진다', () => {
+test('거주지: 시설 효과가 사냥과 의뢰에 붙고, 기능을 끄면 사라진다', () => {
   const g = 'room';
   const now = Date.now();
   make(g, 'a');
@@ -578,6 +578,11 @@ test('은신처: 시설 효과가 사냥과 의뢰에 붙고, 기능을 끄면 �
   saveSettings(g, { hideout: false });
   assert.equal(eco.errands(g, 'a', now)[1].chance, odds);
   assert.throws(() => hide.hideout(g, 'a'), /쓸 수 없/);
+});
+
+test('이름이 바뀐 명령어는 꺼 둔 채로 이어진다', () => {
+  db.prepare("INSERT INTO settings VALUES ('renamed', ?)").run(JSON.stringify({ offCommands: ['주식', '부동산', '은신처'] }));
+  assert.deepEqual(settings('renamed').offCommands, ['주식', '거주지']);
 });
 
 test('v1.4.0의 부동산은 한 번만 환불된다', () => {
@@ -671,9 +676,9 @@ test('설정 화면: 경제 항목을 모두 추가, 수정, 삭제할 수 있�
 
 test('설정 화면: 명령어 끄기와 직급 이름', async () => {
   const press = (button, extra) => go(null, null, {}, { admin: true, user: 'boss', button, ...extra });
-  await press('set:choose:offCommands', { values: ['지갑', '은신처'] });
+  await press('set:choose:offCommands', { values: ['지갑', '거주지'] });
   assert.match(text(await go('지갑')), /꺼져/);
-  assert.match(text(await go('은신처', '목록')), /꺼져/);
+  assert.match(text(await go('거주지', '목록')), /꺼져/);
   assert.notEqual(title(await go('출석', null, {}, { user: 'zz' })), '안내');
   await press('set:choose:offCommands', { values: [] });
   await press('set:num:jobRanks', { fields: { value: '새싹, 나무' } });
@@ -686,24 +691,24 @@ test('설정 화면: 명령어 끄기와 직급 이름', async () => {
   for (const n of ECON_COMMANDS) assert.ok(names.includes(n), n);
 });
 
-test('명령 흐름: 은신처', async () => {
+test('명령 흐름: 거주지', async () => {
   const o = { user: 'home' };
-  const ok = async (sub, opts = {}, who = o) => { const r = await go('은신처', sub, opts, who); assert.notEqual(title(r), '안내', `${sub}: ${text(r)}`); return r; };
+  const ok = async (sub, opts = {}, who = o) => { const r = await go('거주지', sub, opts, who); assert.notEqual(title(r), '안내', `${sub}: ${text(r)}`); return r; };
   await go('경제관리', null, { 작업: '지급', 유저: { id: 'home' }, 금액: 50_000 }, { admin: true });
-  assert.match(text(await go('은신처', '보기', {}, o)), /은신처가 없/);
+  assert.match(text(await go('거주지', '보기', {}, o)), /거주지가 없/);
   await ok('목록'); await ok('시설');
   assert.ok((await ok('마련', { 장소: '천공월아 제1 주거지' })).payload.files.length);
   await ok('건설', { 시설: '침실' }); await ok('건설', { 시설: '소프트펌킨 텃밭' });
   assert.ok((await ok('보기')).payload.files.length);
-  assert.match(text(await go('은신처', '보기', { 유저: { id: 'home' } })), /숨겨져/);
-  assert.match(text(await go('은신처', '꾸미기', {}, o)), /하나 이상/);
+  assert.match(text(await go('거주지', '보기', { 유저: { id: 'home' } })), /숨겨져/);
+  assert.match(text(await go('거주지', '꾸미기', {}, o)), /하나 이상/);
   await ok('꾸미기', { 이름: '달집', 소개: '조용한 곳', 공개: true });
   assert.ok((await ok('보기', { 유저: { id: 'home' } }, {})).payload.files.length);
   await ok('꾸미기', { 공개: false });
-  assert.match(text(await go('은신처', '보기', { 유저: { id: 'home' } })), /숨겨져/);
-  assert.match(text(await go('은신처', '휴식', {}, o)), /쉴 필요/);
+  assert.match(text(await go('거주지', '보기', { 유저: { id: 'home' } })), /숨겨져/);
+  assert.match(text(await go('거주지', '휴식', {}, o)), /쉴 필요/);
   await go('일하기', null, {}, o); await ok('휴식'); await go('일하기', null, {}, o);
-  assert.match(text(await go('은신처', '수입', {}, o)), /아직/);
+  assert.match(text(await go('거주지', '수입', {}, o)), /아직/);
   await ok('철거', { 시설: '침실' });
   const ask = await ok('처분');
   assert.match(title(await go(null, null, {}, { ...o, button: ask.payload.components[0].components[0].data.custom_id })), /떠났/);
@@ -720,7 +725,7 @@ test('모든 목록이 가득 차도 답장이 디스코드 글자 수를 넘지
   for (const [kind, x] of Object.entries(full)) for (let n = 0; catalog.list('G', kind).length < 20; n++) catalog.save('G', kind, null, { ...x, name: long(n, 24) });
   for (let n = 0; n < 11; n++) rp.saveWeapon('G', { name: long(n, 24), atk: 1000, price: 1e9, starter: false, descr: long('', 150) });
   const size = (c) => c.payload.embeds.reduce((sum, e) => { const j = e.toJSON(); return sum + j.title.length + (j.description?.length ?? 0) + (j.fields ?? []).reduce((a, f) => a + f.name.length + f.value.length, 0); }, 0);
-  for (const [n, s, o] of [['상점', '목록'], ['상점', '목록', { 종류: '무기' }], ['직업', '목록'], ['주식', '시세'], ['가게', '업종'], ['은신처', '목록'], ['은신처', '시설']]) {
+  for (const [n, s, o] of [['상점', '목록'], ['상점', '목록', { 종류: '무기' }], ['직업', '목록'], ['주식', '시세'], ['가게', '업종'], ['거주지', '목록'], ['거주지', '시설']]) {
     const r = await go(n, s, o);
     assert.notEqual(title(r), '안내');
     assert.ok(size(r) <= 6000, `${n} ${size(r)}`);

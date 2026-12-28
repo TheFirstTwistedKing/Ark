@@ -83,12 +83,16 @@ export const DEFAULTS = {
   locks: {}, // 잠근 채널: { 채널ID: 잠그기 전 SendMessages 값 }
 };
 
+const RENAMED = { 부동산: '거주지', 은신처: '거주지' };
 const cache = new Map();
 
 export function settings(guild) {
   if (!cache.has(guild)) {
     const row = get('SELECT json FROM settings WHERE guild = ?', guild);
-    cache.set(guild, { ...structuredClone(DEFAULTS), ...(row ? JSON.parse(row.json) : {}) });
+    const saved = { ...structuredClone(DEFAULTS), ...(row ? JSON.parse(row.json) : {}) };
+    // 이름이 바뀐 명령어를 꺼 둔 서버에서는 새 이름도 꺼진 채로 둔다
+    saved.offCommands = [...new Set(saved.offCommands.map((name) => RENAMED[name] ?? name))];
+    cache.set(guild, saved);
   }
   return cache.get(guild);
 }

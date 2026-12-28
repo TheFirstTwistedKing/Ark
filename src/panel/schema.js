@@ -5,7 +5,7 @@ const number = (key, label, min, max, unit = '', extra) => ({ key, label, type: 
 const channel = (key, label) => ({ key, label, type: 'channel' });
 const role = (key, label) => ({ key, label, type: 'role' });
 /** /설정에서 하나씩 끌 수 있는 경제 명령어 */
-export const ECON_COMMANDS = ['지갑', '출석', '송금', '부자순위', '직업', '일하기', '의뢰', '상점', '장착', '가방', '사용', '주식', '가게', '은신처'];
+export const ECON_COMMANDS = ['지갑', '출석', '송금', '부자순위', '직업', '일하기', '의뢰', '상점', '장착', '가방', '사용', '주식', '가게', '거주지'];
 const owner = { owner: true }; // 서버 주인만 변경 가능
 
 /** 여기에 한 줄 더하면 /설정 화면에 항목이 생긴다. key는 settings.js의 DEFAULTS와 같아야 한다. */
@@ -51,8 +51,8 @@ export const CATEGORIES = {
     number('bizEvent', '좋은 일과 나쁜 일의 확률 (각각)', 0, 50, '%'),
     number('bizRefund', '폐업 환불 비율', 0, 100, '%'),
   ] },
-  hideout: { label: '은신처', kinds: ['hideouts', 'rooms'], items: [
-    toggle('hideout', '은신처 허용'),
+  hideout: { label: '거주지', kinds: ['hideouts', 'rooms'], items: [
+    toggle('hideout', '거주지 허용'),
     number('hideoutRests', '하루 기본 휴식 횟수', 0, 100, '회'),
     number('hideoutLevels', '시설 최대 단계', 1, 100, '단계'),
     number('hideoutRefund', '이사, 철거, 처분 환불 비율', 0, 100, '%'),

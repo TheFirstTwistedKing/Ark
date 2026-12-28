@@ -211,24 +211,24 @@ async function hideoutFiles(h) {
   const built = h.rooms.map((r) => `${r.name} ${r.level}단계`).join(', ') || '시설 없음';
   return [new AttachmentBuilder(png, { name: 'hideout.png', description: `${h.name}, ${h.kind}, ${built}`.slice(0, 1000) })];
 }
-const 은신처 = {
-  data: new Slash().setName('은신처').setDescription('나만의 은신처를 마련하고 꾸밉니다')
-    .addSubcommand((s) => s.setName('목록').setDescription('구할 수 있는 은신처를 봅니다'))
-    .addSubcommand((s) => s.setName('마련').setDescription('은신처를 구합니다. 이미 있으면 시설을 가지고 이사합니다')
-      .addStringOption((o) => o.setName('장소').setDescription('은신처').setAutocomplete(true).setRequired(true)))
-    .addSubcommand((s) => s.setName('보기').setDescription('내 은신처나 다른 사람이 공개한 은신처를 봅니다')
+const 거주지 = {
+  data: new Slash().setName('거주지').setDescription('나만의 거주지를 마련하고 꾸밉니다')
+    .addSubcommand((s) => s.setName('목록').setDescription('구할 수 있는 거주지를 봅니다'))
+    .addSubcommand((s) => s.setName('마련').setDescription('거주지를 구합니다. 이미 있으면 시설을 가지고 이사합니다')
+      .addStringOption((o) => o.setName('장소').setDescription('거주지').setAutocomplete(true).setRequired(true)))
+    .addSubcommand((s) => s.setName('보기').setDescription('내 거주지나 다른 사람이 공개한 거주지를 봅니다')
       .addUserOption((o) => o.setName('유저').setDescription('찾아갈 사람 (비우면 나)')))
     .addSubcommand((s) => s.setName('꾸미기').setDescription('입력한 항목만 바꿉니다')
-      .addStringOption((o) => o.setName('이름').setDescription('은신처 이름').setMaxLength(24))
+      .addStringOption((o) => o.setName('이름').setDescription('거주지 이름').setMaxLength(24))
       .addStringOption((o) => o.setName('소개').setDescription('어떤 곳인지').setMaxLength(200))
-      .addAttachmentOption((o) => o.setName('사진').setDescription('은신처 사진 (8MB 이하)'))
+      .addAttachmentOption((o) => o.setName('사진').setDescription('거주지 사진 (8MB 이하)'))
       .addBooleanOption((o) => o.setName('공개').setDescription('다른 사람이 볼 수 있게 할까요? (처음에는 숨김)')))
     .addSubcommand((s) => s.setName('시설').setDescription('지을 수 있는 시설과 효과를 봅니다'))
     .addSubcommand((s) => s.setName('건설').setDescription('시설을 짓거나 한 단계 올립니다').addStringOption(roomOption))
     .addSubcommand((s) => s.setName('철거').setDescription('시설을 허물고 비용 일부를 돌려받습니다').addStringOption(roomOption))
     .addSubcommand((s) => s.setName('휴식').setDescription('쉬고 나면 일하기, 의뢰, 사냥을 바로 다시 할 수 있습니다'))
     .addSubcommand((s) => s.setName('수입').setDescription('시설에서 쌓인 돈을 받습니다'))
-    .addSubcommand((s) => s.setName('처분').setDescription('은신처를 정리하고 들인 돈 일부를 돌려받습니다')),
+    .addSubcommand((s) => s.setName('처분').setDescription('거주지를 정리하고 들인 돈 일부를 돌려받습니다')),
   autocomplete(i) {
     const sub = i.options.getSubcommand();
     if (sub === '마련') return complete(i, list(i.guildId, 'hideouts'), (h) => `${money(h.price)}, 시설 ${h.slots}칸`);
@@ -243,16 +243,16 @@ const 은신처 = {
   async execute(i) {
     const sub = i.options.getSubcommand();
     const s = settings(i.guildId);
-    if (!s.hideout) throw new UserError('이 서버에서는 은신처를 쓸 수 없습니다.');
+    if (!s.hideout) throw new UserError('이 서버에서는 거주지를 쓸 수 없습니다.');
     const reply = (title, text, color) => i.reply({ embeds: [embed(title, text, color)] });
-    // 숨긴 은신처의 이름과 모습은 주인에게만 보인다
+    // 숨긴 거주지의 이름과 모습은 주인에게만 보인다
     const flags = (h) => (h.open ? {} : { flags: EPHEMERAL });
     switch (sub) {
-      case '목록': return reply('은신처', `${fitRows(list(i.guildId, 'hideouts').map((h) => `**${h.name}** ${money(h.price)} · 시설 ${h.slots}칸\n${h.descr}`), 3600)}\n\n한 사람이 하나씩 가집니다. 이사하면 옛집 값의 ${s.hideoutRefund}%를 돌려받습니다.`);
-      case '시설': return reply('은신처 시설', `${fitRows(list(i.guildId, 'rooms').map((r) => `**${r.name}** ${money(r.price)}부터\n단계마다 ${hide.effectText(r)} · ${r.descr}`), 3600)}\n\n${s.hideoutLevels}단계까지 올릴 수 있습니다. 비용은 1단계 값에 단계 수를 곱합니다.`);
+      case '목록': return reply('거주지', `${fitRows(list(i.guildId, 'hideouts').map((h) => `**${h.name}** ${money(h.price)} · 시설 ${h.slots}칸\n${h.descr}`), 3600)}\n\n한 사람이 하나씩 가집니다. 이사하면 옛집 값의 ${s.hideoutRefund}%를 돌려받습니다.`);
+      case '시설': return reply('거주지 시설', `${fitRows(list(i.guildId, 'rooms').map((r) => `**${r.name}** ${money(r.price)}부터\n단계마다 ${hide.effectText(r)} · ${r.descr}`), 3600)}\n\n${s.hideoutLevels}단계까지 올릴 수 있습니다. 비용은 1단계 값에 단계 수를 곱합니다.`);
       case '마련': {
         const r = hide.moveIn(...ids(i), i.options.getString('장소'));
-        const text = r.from ? `${escapeMd(r.from)}에서 옮겼습니다. 옛집 값 ${money(r.back)}를 돌려받았습니다.` : '`/은신처 꾸미기`로 이름과 사진을 바꾸고 `/은신처 건설`로 시설을 지어 보세요.';
+        const text = r.from ? `${escapeMd(r.from)}에서 옮겼습니다. 옛집 값 ${money(r.back)}를 돌려받았습니다.` : '`/거주지 꾸미기`로 이름과 사진을 바꾸고 `/거주지 건설`로 시설을 지어 보세요.';
         await i.deferReply({ flags: EPHEMERAL });
         return i.editReply({ embeds: [embed(`${r.hideout.kind}에 자리를 잡았습니다`, `${text}\n잔액 ${money(r.balance)}`, COLOR.ok)], files: await hideoutFiles(r.hideout) });
       }
@@ -261,7 +261,7 @@ const 은신처 = {
         const mine = user.id === i.user.id;
         const h = mine ? hide.hideout(...ids(i)) : hide.visit(i.guildId, user.id);
         await i.deferReply(flags(h));
-        const lines = [`<@${user.id}>의 은신처${mine && !h.open ? ' (숨김)' : ''}`];
+        const lines = [`<@${user.id}>의 거주지${mine && !h.open ? ' (숨김)' : ''}`];
         if (mine) lines.push(`오늘 남은 휴식 ${h.rests}회${h.hourly ? ` · 쌓인 수입 ${money(h.pending)}` : ''}`);
         return i.editReply({ content: lines.join('\n'), allowedMentions: { parse: [] }, files: await hideoutFiles(h) });
       }
@@ -274,7 +274,7 @@ const 은신처 = {
         await i.deferReply(flags(patch.open === null ? old : patch));
         const h = hide.decorate(...ids(i), { ...patch, photo: await savePhoto(file) });
         if (file) await removePhoto(old.photo);
-        return i.editReply({ content: `은신처를 꾸몄습니다.${h.open ? '' : ' 지금은 숨겨져 있습니다.'}`, files: await hideoutFiles(h) });
+        return i.editReply({ content: `거주지를 꾸몄습니다.${h.open ? '' : ' 지금은 숨겨져 있습니다.'}`, files: await hideoutFiles(h) });
       }
       case '건설': {
         const r = hide.build(...ids(i), i.options.getString('시설'));
@@ -291,12 +291,12 @@ const 은신처 = {
       }
       case '수입': {
         const r = hide.collect(...ids(i));
-        return reply(`+${money(r.amount)}`, `은신처 수입 · 잔액 ${money(r.balance)}`);
+        return reply(`+${money(r.amount)}`, `거주지 수입 · 잔액 ${money(r.balance)}`);
       }
       default: {
         const h = hide.hideout(...ids(i));
         return i.reply({
-          embeds: [embed('은신처를 처분할까요?', `**${escapeMd(h.name)}**의 시설과 사진이 모두 사라집니다.\n돌려받는 돈 ${money(h.refund + h.pending)} (들인 돈의 ${s.hideoutRefund}%와 쌓인 수입)`, COLOR.danger)],
+          embeds: [embed('거주지를 처분할까요?', `**${escapeMd(h.name)}**의 시설과 사진이 모두 사라집니다.\n돌려받는 돈 ${money(h.refund + h.pending)} (들인 돈의 ${s.hideoutRefund}%와 쌓인 수입)`, COLOR.danger)],
           components: [row(new ButtonBuilder().setCustomId('hideclose').setLabel('처분').setStyle(ButtonStyle.Danger))],
           flags: EPHEMERAL,
         });
@@ -305,7 +305,7 @@ const 은신처 = {
   },
 };
 
-export const commands = [직업, 일하기, 의뢰, 가방, 사용, 주식, 가게, 은신처];
+export const commands = [직업, 일하기, 의뢰, 가방, 사용, 주식, 가게, 거주지];
 
 export const buttons = {
   errand(i, id, n) {
@@ -320,7 +320,7 @@ export const buttons = {
   },
   async hideclose(i) {
     const { hideout, amount } = hide.leave(...ids(i));
-    await i.update({ components: [], embeds: [embed('은신처를 떠났습니다', `돌려받은 돈 ${money(amount)}`, COLOR.ink)] });
+    await i.update({ components: [], embeds: [embed('거주지를 떠났습니다', `돌려받은 돈 ${money(amount)}`, COLOR.ink)] });
     await removePhoto(hideout.photo);
   },
   bizclose(i) {
