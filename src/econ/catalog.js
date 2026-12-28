@@ -106,7 +106,7 @@ export const KINDS = {
     fields: [number('price', '개업 비용 (LEVC)', 0, MAX_AMOUNT), number('rate', '시간당 매출 (LEVC)', 0, 10_000_000), text('descr', '설명'), news],
   },
   hideouts: {
-    label: '은신처', max: 20, sort: (a, b) => a.price - b.price, line: (x) => `${money(x.price)}, 시설 ${x.slots}칸`,
+    label: '거주지', max: 20, sort: (a, b) => a.price - b.price, line: (x) => `${money(x.price)}, 시설 ${x.slots}칸`,
     fields: [number('price', '가격 (LEVC)', 0, MAX_AMOUNT), number('slots', '시설 칸 수', 1, 8), text('descr', '설명')],
   },
   rooms: {

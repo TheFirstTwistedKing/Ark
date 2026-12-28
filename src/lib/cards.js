@@ -250,7 +250,7 @@ export async function stockCard(stock, points) {
   return canvas.encode('png');
 }
 
-/** 은신처 카드: 오른쪽은 평면도다. 지은 시설은 방으로, 남은 칸은 점선으로 그린다. */
+/** 거주지 카드: 오른쪽은 평면도다. 지은 시설은 방으로, 남은 칸은 점선으로 그린다. */
 export async function hideoutCard(h) {
   const [W, H, PW] = [1200, 720, 480];
   const canvas = createCanvas(W, H);

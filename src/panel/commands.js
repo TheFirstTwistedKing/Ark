@@ -47,7 +47,7 @@ function view(guildId, cat, note) {
   };
 }
 
-// ── 경제 항목 (직업, 의뢰, 도구, 종목, 업종, 은신처, 시설)
+// ── 경제 항목 (직업, 의뢰, 도구, 종목, 업종, 거주지, 시설)
 const catOf = (kind) => Object.keys(CATEGORIES).find((c) => CATEGORIES[c].kinds?.includes(kind));
 const entryLines = (guildId, kind) => `**${catalog.KINDS[kind].label} 목록**\n${catalog.list(guildId, kind).map((x) => `${x.name}: ${catalog.KINDS[kind].line(x)}`).join('\n')}`;
 const entryMenu = (guildId, kind) => row(new StringSelectMenuBuilder().setCustomId(`set:cpick:${kind}`).setPlaceholder(`${catalog.KINDS[kind].label} 수정/삭제`)
